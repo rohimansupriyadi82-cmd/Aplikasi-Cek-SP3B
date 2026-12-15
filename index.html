@@ -492,6 +492,23 @@ function spLines(it){const L=[];it.slice().sort((a,b)=>b.y-a.y||a.x-b.x).forEach
 const spLbl=/^(desa\s*\/?\s*kecamatan|kecamatan|kabupaten\s*\/?\s*kota|kabupaten|provinsi|npsn|nama sekolah|sumber dana|tahun)\b/i;
 const spFixM=M=>{M=M||{};if(M.nama&&spLbl.test(String(M.nama).trim()))M.nama='';if(M.dana&&spLbl.test(String(M.dana).trim()))M.dana='';return M};
 function spMetaOf(it){const T=spLines(it).join('\n'),m=r=>((T.match(r)||[])[1]||'').trim();return spFixM({npsn:m(/NPSN\s*:?\s*(\d{6,10})/i),nama:m(/Nama Sekolah\s*:?\s*(.+)/i),dana:m(/Sumber Dana\s*:?\s*(.+)/i),thn:m(/TAHUN\s*:?\s*(\d{4})/i)})}
+/* Footer tiap halaman: "BKU Tahun 2026 - NPSN : 6982…, Nama Sekolah : TK … Halaman 4 dari 4" */
+function spFoot(it){const T=spLines(it).join('\n'),o={};
+ let m=T.match(/BKU\s+Tahun\s*(\d{4})\s*-\s*NPSN\s*:?\s*(\d{6,10})\s*,\s*Nama\s+Sekolah\s*:?\s*(.+?)\s*(?:Halaman\s*\d+\s*dari\s*\d+|$)/im);
+ if(m){o.thn=m[1];o.npsn=m[2];o.nama=m[3].replace(/\s+/g,' ').trim()}
+ else{m=T.match(/BKU\s+Tahun[^\n]*?NPSN\s*:?\s*(\d{6,10})/i);if(m)o.npsn=m[1]}
+ return o}
+/* Blok tanda tangan: Kepala Sekolah (kiri) & Bendahara (kanan), + "Kec. XXX, tanggal" */
+function spSig(it){const K=it.find(i=>/^Kepala\s+Sekolah\b/i.test(i.s)),B=it.find(i=>/^Bendahara\b/i.test(i.s));if(!K||!B)return{};
+ const o={},top=Math.min(K.y,B.y),kc=it.find(i=>/^Kec\.?\s+[^,]+,/i.test(i.s));if(kc)o.kec=kc.s.replace(/^Kec\.?\s+/i,'').split(',')[0].trim();
+ const cx=i=>i.x+(i.w||0)/2,side=i=>Math.abs(cx(i)-cx(K))<=Math.abs(cx(i)-cx(B))?'k':'b';
+ const blk=it.filter(i=>i.y<top-3&&i.y>top-110);
+ const nm=blk.filter(i=>/[A-Za-z]{3}/.test(i.s)&&!/^(NIP|Menyetujui|Kepala|Bendahara|Kec\.|Pada\s+hari|Draft|Halaman|BKU)/i.test(i.s)&&!/\d{4,}/.test(i.s));
+ nm.sort((a,b)=>b.y-a.y||a.x-b.x);
+ ['k','b'].forEach(sd=>{const n=nm.find(i=>side(i)===sd);if(!n)return;o[sd==='k'?'kep':'bend']=n.s.replace(/\s+/g,' ').trim();
+  const num=blk.filter(i=>side(i)===sd&&i.y<n.y-3&&Math.abs(i.y-n.y)<60).map(i=>i.s).join(' ').replace(/NIP\.?:?/gi,'').replace(/[^\d]/g,'');
+  if(num.length>=8)o[sd==='k'?'kepNip':'bendNip']=num});
+ return o}
 const spNmFile=n=>String(n||'').replace(/\.pdf$/i,'').replace(/[\s_-]*(bku|buku[\s_-]*kas)[\s\S]*$/i,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim();
 function spRec(r){const a=r.a.slice().sort((p,q)=>q.y-p.y||p.x-q.x),mo=a.filter(i=>SP_MN.test(i.s)).sort((p,q)=>spRe(q)-spRe(p)).slice(0,3);if(mo.length<3)return null;
  mo.sort((p,q)=>spRe(p)-spRe(q));const v=mo.map(i=>spNm(i.s)),used=new Set(mo);let kk='',kr='',nb='',ki=null;
@@ -505,16 +522,19 @@ function spPage(it){let cut=-1e9;it.forEach(i=>{if(i.s==='Jumlah'||/^BKU Tahun/.
  const gp=D.slice(1).map((d,i)=>D[i].y-d.y).filter(g=>g>1).sort((a,b)=>a-b),gm=gp.length?gp[0]:14,lim=Math.min(gm*1.7,30),R=D.map(d=>({d,a:[]}));
  it.forEach(i=>{if(D.indexOf(i)>-1)return;let b=null,bd=1e9;R.forEach(r=>{const dd=Math.abs(r.d.y-i.y);if(dd<bd){bd=dd;b=r}});if(b&&bd<=lim)b.a.push(i)});
  return R.map(spRec).filter(Boolean)}
-async function spParse(f){const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;let rows=[],meta={};
- for(let p=1;p<=pdf.numPages;p++){const tc=await(await pdf.getPage(p)).getTextContent(),it=tc.items.filter(i=>Math.abs(i.transform[1])<.01&&Math.abs(i.transform[2])<.01).map(i=>({s:String(i.str).trim(),x:i.transform[4],y:i.transform[5],w:i.width})).filter(i=>i.s);if(p===1)meta=spMetaOf(it);rows=rows.concat(spPage(it))}
+async function spParse(f){const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;let rows=[],meta={},foot={},sig={};
+ for(let p=1;p<=pdf.numPages;p++){const tc=await(await pdf.getPage(p)).getTextContent(),it=tc.items.filter(i=>Math.abs(i.transform[1])<.01&&Math.abs(i.transform[2])<.01).map(i=>({s:String(i.str).trim(),x:i.transform[4],y:i.transform[5],w:i.width})).filter(i=>i.s);if(p===1)meta=spMetaOf(it);
+  const ft=spFoot(it);Object.keys(ft).forEach(k=>{if(ft[k]&&!foot[k])foot[k]=ft[k]});const sg=spSig(it);Object.keys(sg).forEach(k=>{if(sg[k])sig[k]=sg[k]});rows=rows.concat(spPage(it))}
+ /* footer (NPSN, nama sekolah, tahun) lebih andal daripada kepala halaman 1, yang bisa kosong */
+ meta=spFixM(Object.assign({},meta,foot.npsn?{npsn:foot.npsn}:{},foot.nama?{nama:foot.nama}:{},(!meta.thn&&foot.thn)?{thn:foot.thn}:{},sig));
  return{rows,meta}}
 async function spImport(inp){const fs=[...inp.files];inp.value='';if(!fs.length)return;if(!window.pdfjsLib)return toast('Library PDF belum termuat, periksa koneksi internet');
  pdfjsLib.GlobalWorkerOptions.workerSrc=SP_W;$('ld').style.display='block';
- try{let rows=[],meta={};for(const f of fs){const r=await spParse(f);rows=rows.concat(r.rows);if(!meta.npsn&&!meta.nama)meta=r.meta;if(!meta.nama)meta.nama=spNmFile(f.name)}
+ try{let rows=[],meta={};for(const f of fs){const r=await spParse(f);rows=rows.concat(r.rows);if(!meta.npsn&&!meta.nama)meta=r.meta;else if(r.meta)['npsn','kep','bend','kepNip','bendNip','kec'].forEach(k=>{if(!meta[k]&&r.meta[k])meta[k]=r.meta[k]});if(!meta.nama)meta.nama=spNmFile(f.name)}
   if(!rows.length){toast('Tidak ada transaksi terbaca. Pastikan file BKU Tahunan berupa PDF teks (bukan hasil scan)');return}
   let bad=0;rows.forEach((r,i)=>{r.ok=true;if(i&&Math.abs(rows[i-1].sd+r.pm-r.pl-r.sd)>.5){r.ok=false;bad++}});
-  spRows=rows;spMeta=spFixM(meta);spSel=new Set();spDate=null;spSort=null;['sp_kk','sp_nb'].forEach(i=>$(i).value='');$('sp_q').value='';spSave();try{rk3AllM(true)}catch(e){}spRender();try{mnTab()}catch(e){}
-  toast(rows.filter(spNz).length+' transaksi (belanja tanpa pajak & kode kosong), '+new Set(rows.filter(spNz).map(r=>r.kr)).size+' kode rekening dibaca'+(bad?' — '+bad+' baris saldo tidak cocok, mohon periksa':' — saldo cocok semua'))}
+  spRows=rows;spMeta=spFixM(meta);try{['sek','kec','kep','kepNip','bend','bendNip'].forEach(k=>{delete dk.f[k]})}catch(e){}spSel=new Set();spDate=null;spSort=null;['sp_kk','sp_nb'].forEach(i=>$(i).value='');$('sp_q').value='';spSave();try{rk3AllM(true)}catch(e){}spRender();try{mnTab()}catch(e){}
+  toast((meta.npsn?'NPSN '+meta.npsn+' terbaca. ':'NPSN tidak terbaca — isi manual di tab MENU. ')+(meta.kep?'Kepala sekolah: '+meta.kep+'. ':'')+(meta.bend?'Bendahara: '+meta.bend+'. ':'')+rows.filter(spNz).length+' transaksi (belanja tanpa pajak & kode kosong), '+new Set(rows.filter(spNz).map(r=>r.kr)).size+' kode rekening dibaca'+(bad?' — '+bad+' baris saldo tidak cocok, mohon periksa':' — saldo cocok semua'))}
  catch(e){toast('Gagal membaca PDF: '+(e.message||e))}finally{$('ld').style.display='none'}}
 function spOpt(id,vals,all){const cv=$(id).value,u=[...new Set(vals.filter(Boolean))].sort();$(id).innerHTML='<option value="">'+all+'</option>'+u.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');$(id).value=u.indexOf(cv)>-1?cv:''}
 function spStages(){const V=id=>$(id).value,d=spRows.filter(r=>spNz(r)&&(!spDate||spDate.has(r.iso))),k=d.filter(r=>!V('sp_kk')||r.kk===V('sp_kk'));
@@ -750,7 +770,7 @@ const dkNS=s=>String(s||'').toUpperCase().replace(/\b(SD|SMP|TK)N\b/g,'$1 NEGERI
 const dkLain=()=>{const a=dkNS((spMeta||{}).nama);return !!a&&a!==dkNS(ADM_DEF.sek)};
 const dkA=k=>dkLain()&&A[k]===ADM_DEF[k]?'':A[k];
 const dkKopL=i=>{const v=String(A.k[i]||'').trim();if(!dkLain()||A.k[2]!==ADM_DEF.k[2]||A.k[i]!==ADM_DEF.k[i]||i<2)return v;
- const kc=dkT((dk.f||{}).kec)||dkT(dkData().sek.kec);return i===2?String(spMeta.nama).toUpperCase():i===3&&kc?'KECAMATAN '+kc.toUpperCase():''};
+ const kc=dkT((dk.f||{}).kec)||dkT(dkData().sek.kec)||dkT((spMeta||{}).kec);return i===2?String(spMeta.nama).toUpperCase():i===3&&kc?'KECAMATAN '+kc.toUpperCase():''};
 const dkSum=o=>o?(+o.bj||0)+(+o.b||0)+(+o.e||0):0;
 const dkTiti=t=>{const D=dkData(),v=D.titi[t-1];return v&&v!==D.titiDef[t-1]?v:''};
 const dkIsSaldo=r=>/^\s*saldo\b/i.test(r.ur||'')||/saldo\s*(awal|tahun|lalu|sebelum|periode|kas|bank|tunai)/i.test(r.ur||'');
@@ -823,9 +843,9 @@ function dkCalc(){rk3Load();const C=dkBel(),yr=C.yr,Rk=dkRk();
   ang:{pr:apr,pk:apk,j:aj,jk:ajk,auto:Rk},pp:pp,plist:plist,bkuEnd:bkuEnd,diff:dkR(SK-bkuEnd),gap:gap,exq:exq,rl:rl,pall:pall,has:C.det.length>0,hasQ:C.act[T-1]===1,sel:{sa:sa},sb:sb,auto:auto,cumM:cumM,qm:qm,silpa:silpa}}
 function dkCtx(){dkAdm();const f=dk.f,Mt=spMeta||{},D=dkData();
  const sek=dkT(f.sek)||dkT(Mt.nama)||dkT(D.sek.nama)||dkT(dkA('sek'))||'………………',SEK=sek.toUpperCase();
- const kec=dkT(f.kec)||dkT(D.sek.kec)||dkT(dkLain()&&A.spKec===ADM_DEF.spKec&&A.k[3]===ADM_DEF.k[3]?'':admKec()),tmp=dkT(f.tmp)||dkT(D.pej.tempat)||kec||'………………';
+ const kec=dkT(f.kec)||dkT(D.sek.kec)||dkT(Mt.kec)||dkT(dkLain()&&A.spKec===ADM_DEF.spKec&&A.k[3]===ADM_DEF.k[3]?'':admKec()),tmp=dkT(f.tmp)||dkT(D.pej.tempat)||kec||'………………';
  const jn=(f.jenis==='BOP'||f.jenis==='BOS')?f.jenis:(/(^|\s)(TK|TKIT|KB|RA|PAUD|TPA|SPS|PG|PKBM)(\s|$|-)|PAUD|PRE-?SCHOOL|KELOMPOK BERMAIN|TAMAN KANAK/.test(SEK)?'BOP':'BOS');
- const kep=dkT(f.kep)||dkT(D.pej.ks)||dkT(dkA('kN')),kn=dkT(f.kepNip)||dkT(D.pej.nipKs)||dkT(dkA('kNip'))||dkT(dkA('kNik')),bd=dkT(f.bend)||dkT(D.pej.bd)||dkT(dkA('bN')),bn=dkT(f.bendNip)||dkT(D.pej.nipBd)||dkT(dkA('bNip'))||dkT(dkA('bNik')),kab=dkT(A.kab)||'Kabupaten Bekasi';
+ const kep=dkT(f.kep)||dkT(Mt.kep)||dkT(D.pej.ks)||dkT(dkA('kN')),kn=dkT(f.kepNip)||dkT(Mt.kepNip)||dkT(D.pej.nipKs)||dkT(dkA('kNip'))||dkT(dkA('kNik')),bd=dkT(f.bend)||dkT(Mt.bend)||dkT(D.pej.bd)||dkT(dkA('bN')),bn=dkT(f.bendNip)||dkT(Mt.bendNip)||dkT(D.pej.nipBd)||dkT(dkA('bNip'))||dkT(dkA('bNik')),kab=dkT(A.kab)||'Kabupaten Bekasi';
  return{sek:sek,SEK:SEK,kec:kec,tmp:tmp,jn:jn,jp:jn==='BOP'?'BOP PAUD':'BOS',kep:kep.toUpperCase()||'………………',kepNip:kn||'-',bend:bd.toUpperCase()||'………………',bendNip:bn||'-',
   jab:(dkT(f.jab)||'KEPALA').toUpperCase(),skpd:(dkT(f.skpd)||dkT(D.sek.skpd)||'DINAS PENDIDIKAN').toUpperCase(),opd:dkT(f.opd)||'DISDIK',klas:dkT(f.klas)||dkT(A.nSpKl)||'400.3.5.5',urut:dkT(f.urut)||dkT(D.sek.kode),
   tgl:dkT(f.tgl)||dkToday(),KAB:kab.toUpperCase(),lg:admLogoSrc(),keg:dkT(f.keg)||('Pengelolaan Dana '+(jn==='BOP'?'BOP PAUD':'BOS'))}}
@@ -1103,7 +1123,7 @@ function mnRender(){const el=$('sp_mn');if(!el)return;dkLoad();rk3Load();
  const num=(k,auto)=>'<input inputmode="numeric" class="r" value="'+V(k)+'" placeholder="'+(auto!=null?dkFmt(dkR(auto),0):'0')+'" onchange="mnSet(\''+k+'\',this.value)">';
  const bio='<table class="mn-t bio"><tr><td>NPSN</td><td>'+inp('npsn','isi NPSN',(spMeta||{}).npsn||'')+'</td></tr><tr><td>NAMA SEKOLAH</td><td>'+inp('sek','nama sekolah',nm)+'</td></tr><tr><td>KECAMATAN</td><td>'+inp('kec','kecamatan',dkT(f.kec)||dkT(X.kec))+'</td></tr>'+
   '<tr><td>STATUS SEKOLAH</td><td><select onchange="mnSet(\'status\',this.value)"><option '+(st==='Negeri'?'selected':'')+'>Negeri</option><option '+(st==='Swasta'?'selected':'')+'>Swasta</option></select></td></tr></table>'+
-  '<table class="mn-t bio" style="margin-top:12px"><tr><td>NAMA KEPALA SEKOLAH</td><td>'+inp('kep','nama kepala sekolah',dkT(f.kep)||dkT(DP.ks)||dkT(dkA('kN')))+'</td></tr><tr><td>NIP KEPSEK</td><td>'+inp('kepNip','NIP',dkT(f.kepNip)||dkT(DP.nipKs)||dkT(dkA('kNip'))||dkT(dkA('kNik')))+'</td></tr><tr><td>NAMA BENDAHARA</td><td>'+inp('bend','nama bendahara',dkT(f.bend)||dkT(DP.bd)||dkT(dkA('bN')))+'</td></tr><tr><td>NIP BENDAHARA</td><td>'+inp('bendNip','NIP',dkT(f.bendNip)||dkT(DP.nipBd)||dkT(dkA('bNip'))||dkT(dkA('bNik')))+'</td></tr></table>';
+  '<table class="mn-t bio" style="margin-top:12px"><tr><td>NAMA KEPALA SEKOLAH</td><td>'+inp('kep','nama kepala sekolah',dkT(f.kep)||dkT((spMeta||{}).kep)||dkT(DP.ks)||dkT(dkA('kN')))+'</td></tr><tr><td>NIP KEPSEK</td><td>'+inp('kepNip','NIP',dkT(f.kepNip)||dkT((spMeta||{}).kepNip)||dkT(DP.nipKs)||dkT(dkA('kNip'))||dkT(dkA('kNik')))+'</td></tr><tr><td>NAMA BENDAHARA</td><td>'+inp('bend','nama bendahara',dkT(f.bend)||dkT((spMeta||{}).bend)||dkT(DP.bd)||dkT(dkA('bN')))+'</td></tr><tr><td>NIP BENDAHARA</td><td>'+inp('bendNip','NIP',dkT(f.bendNip)||dkT((spMeta||{}).bendNip)||dkT(DP.nipBd)||dkT(dkA('bNip'))||dkT(dkA('bNik')))+'</td></tr></table>';
  const pend=spRows.filter(r=>r.iso&&r.iso.slice(0,4)===yr&&dkIsPend(r)).sort((a,b)=>a.iso<b.iso?-1:a.iso>b.iso?1:0);
  const ds=pend.map(r=>{const c=dkCls(r);return{lab:c.k?'KINERJA '+yr:'TAHAP-'+(c.th||1),iso:r.iso,v:+r.pm||0,tw:Math.ceil(+r.iso.slice(5,7)/3)}});
  const kN=dkNum(f.kinNil)||0,kT=dkT(f.kinTgl);if(kN>0&&/^\d{4}-\d{2}-\d{2}$/.test(kT))ds.push({lab:'KINERJA '+yr,iso:kT,v:kN,tw:Math.ceil(+kT.slice(5,7)/3)});
