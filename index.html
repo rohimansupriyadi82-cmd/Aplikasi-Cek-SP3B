@@ -295,6 +295,7 @@ table.t{border-collapse:collapse;width:100%;font-size:13px}.t th{position:sticky
 .dk-pg *{box-sizing:border-box}
 .dk-w{display:flex;justify-content:space-between;gap:6px}
 .dk-box{border:1px solid #000}
+.dk-ver{margin-top:2mm;font-size:8pt;color:#333;text-align:left}
 .dk-hd{display:flex;border-bottom:1px solid #000}
 .dk-lg{width:36mm;flex:none;border-right:1px solid #000;display:flex;align-items:center;justify-content:center;padding:3mm}
 .dk-lg img{max-width:100%;max-height:30mm}
@@ -841,14 +842,22 @@ function dkCalc(){rk3Load();const C=dkBel(),yr=C.yr,Rk=dkRk();
  const gap=[];for(let t=0;t<T;t++){const b=dkR(rk3Rows().filter(r=>!dkExcl(r)&&r.iso.slice(0,4)===yr&&rk3Tw(r.iso.slice(0,7))===t+1&&rk3J(r.kr)>=0).reduce((a,r)=>a+r.pl,0));if(Math.abs(b-C.tot[t])>.5)gap.push({t:t+1,bku:b,rekap:C.tot[t]})}
  return{T:T,yr:yr,qs:qs,qe:qe,C:C,fk:fk,sa:sa,SA:SA,t1:t1,t2:t2,PR:PR,PK:PK,bR:bR,bK:bK,pR:pR,pK:pK,belTot:belTot,belR:sum(bR),belK:sum(bK),SK:SK,
   ang:{pr:apr,pk:apk,j:aj,jk:ajk,auto:Rk},pp:pp,plist:plist,bkuEnd:bkuEnd,diff:dkR(SK-bkuEnd),gap:gap,exq:exq,rl:rl,pall:pall,has:C.det.length>0,hasQ:C.act[T-1]===1,sel:{sa:sa},sb:sb,auto:auto,cumM:cumM,qm:qm,silpa:silpa}}
+/* Jenjang: menentukan nama dana & redaksi SPTJM (TK→BOP PAUD, SD/SMP→BOS) */
+const DK_JENJ={TK:{jn:'BOP',nm:'Pendidikan Anak Usia Dini',lab:'TK / PAUD'},SD:{jn:'BOS',nm:'Sekolah Dasar',lab:'SD'},SMP:{jn:'BOS',nm:'Sekolah Menengah Pertama',lab:'SMP'}};
+function dkJenjDet(n){n=String(n||'').toUpperCase();return /(^|[\s-])(TK|TKIT|KB|RA|PAUD|TPA|SPS|PG)(\s|$|-)|PAUD|PRE-?SCHOOL|KELOMPOK BERMAIN|TAMAN KANAK/.test(n)?'TK':/(^|[\s-])(SMP|SMPN|SMPIT|MTS|MTSN)(\s|$|-)|MENENGAH PERTAMA/.test(n)?'SMP':/(^|[\s-])(SD|SDN|SDIT|MI|MIN)(\s|$|-)|SEKOLAH DASAR/.test(n)?'SD':''}
+/* Versi aplikasi dari Dinas: berlaku untuk semua sekolah, disimpan terpisah */
+const DK_VER_LS='sp3b_versi_app',DK_VER_DEF='V.2026.07';
+function dkVer(){try{const v=String(localStorage.getItem(DK_VER_LS)||'').trim();return v||DK_VER_DEF}catch(e){return DK_VER_DEF}}
+function dkVerSet(v){v=String(v||'').trim();try{if(v&&v!==DK_VER_DEF)localStorage.setItem(DK_VER_LS,v);else localStorage.removeItem(DK_VER_LS)}catch(e){}
+ try{tunda(mnRender)}catch(e){}try{if(typeof dkRender==='function')tunda(dkRender)}catch(e){}toast('Versi dokumen: '+dkVer())}
 function dkCtx(){dkAdm();const f=dk.f,Mt=spMeta||{},D=dkData();
  const sek=dkT(f.sek)||dkT(Mt.nama)||dkT(D.sek.nama)||dkT(dkA('sek'))||'………………',SEK=sek.toUpperCase();
  const kec=dkT(f.kec)||dkT(D.sek.kec)||dkT(Mt.kec)||dkT(dkLain()&&A.spKec===ADM_DEF.spKec&&A.k[3]===ADM_DEF.k[3]?'':admKec()),tmp=dkT(f.tmp)||dkT(D.pej.tempat)||kec||'………………';
- const jn=(f.jenis==='BOP'||f.jenis==='BOS')?f.jenis:(/(^|\s)(TK|TKIT|KB|RA|PAUD|TPA|SPS|PG|PKBM)(\s|$|-)|PAUD|PRE-?SCHOOL|KELOMPOK BERMAIN|TAMAN KANAK/.test(SEK)?'BOP':'BOS');
+ const jj=DK_JENJ[f.jenjang]?f.jenjang:(dkJenjDet(SEK)||(/(^|\s)(PKBM)(\s|$|-)/.test(SEK)?'TK':'SD')),JJ=DK_JENJ[jj],jn=(f.jenis==='BOP'||f.jenis==='BOS')?f.jenis:JJ.jn;
  const kep=dkT(f.kep)||dkT(Mt.kep)||dkT(D.pej.ks)||dkT(dkA('kN')),kn=dkT(f.kepNip)||dkT(Mt.kepNip)||dkT(D.pej.nipKs)||dkT(dkA('kNip'))||dkT(dkA('kNik')),bd=dkT(f.bend)||dkT(Mt.bend)||dkT(D.pej.bd)||dkT(dkA('bN')),bn=dkT(f.bendNip)||dkT(Mt.bendNip)||dkT(D.pej.nipBd)||dkT(dkA('bNip'))||dkT(dkA('bNik')),kab=dkT(A.kab)||'Kabupaten Bekasi';
- return{sek:sek,SEK:SEK,kec:kec,tmp:tmp,jn:jn,jp:jn==='BOP'?'BOP PAUD':'BOS',kep:kep.toUpperCase()||'………………',kepNip:kn||'-',bend:bd.toUpperCase()||'………………',bendNip:bn||'-',
+ return{sek:sek,SEK:SEK,kec:kec,tmp:tmp,jn:jn,jj:jj,jp:jn+' '+JJ.nm,jnm:JJ.nm,ver:dkVer(),kep:kep.toUpperCase()||'………………',kepNip:kn||'-',bend:bd.toUpperCase()||'………………',bendNip:bn||'-',
   jab:(dkT(f.jab)||'KEPALA').toUpperCase(),skpd:(dkT(f.skpd)||dkT(D.sek.skpd)||'DINAS PENDIDIKAN').toUpperCase(),opd:dkT(f.opd)||'DISDIK',klas:dkT(f.klas)||dkT(A.nSpKl)||'400.3.5.5',urut:dkT(f.urut)||dkT(D.sek.kode),
-  tgl:dkT(f.tgl)||dkToday(),KAB:kab.toUpperCase(),lg:admLogoSrc(),keg:dkT(f.keg)||('Pengelolaan Dana '+(jn==='BOP'?'BOP PAUD':'BOS'))}}
+  tgl:dkT(f.tgl)||dkToday(),KAB:kab.toUpperCase(),lg:admLogoSrc(),keg:dkT(f.keg)||('Pengelolaan Dana '+jn+' '+JJ.nm)}}
 const dkView=M=>M.qm?M:Object.assign({},M,M.cumM,{diff:dkR(M.cumM.SK-M.bkuEnd)});
 const dkNomor=(X,M)=>X.klas+'/'+(X.urut||'…')+'/SP3B-TW'+M.T+'/'+X.opd+'/'+M.yr;
 const dkPer=M=>BLN[M.qm?(M.T-1)*3:0].toUpperCase()+' s/d '+BLN[M.T*3-1].toUpperCase()+' '+M.yr;
@@ -860,7 +869,7 @@ function dkSP3B(X,M){
  return'<div class="dk-pg" data-doc="sp3b"><div class="dk-box"><div class="dk-hd"><div class="dk-lg">'+(X.lg?'<img src="'+X.lg+'" alt="">':'')+'</div><div class="dk-ht"><div class="k1 dk-fit">PEMERINTAH '+esc(X.KAB)+'</div><div class="k2 dk-fit">SURAT PERMINTAAN PENGESAHAN PENDAPATAN DAN BELANJA (SP3B)</div>'+
  '<table class="dk-mt"><tr><td>Nama Sub Unit</td><td>: '+esc(X.SEK)+'</td></tr><tr><td>Tanggal</td><td>: '+esc(dkDt(X.tgl))+'</td></tr><tr><td>Nomor</td><td>: '+esc(dkNomor(X,M))+'</td></tr><tr><td>Tahun Anggaran</td><td>: '+esc(M.yr)+'</td></tr></table></div></div>'+
  '<div class="dk-bd"><p>Kepala SKPD '+esc(admTitle(X.skpd))+' memohon kepada Bendahara Umum Daerah selaku PPKD agar mengesahkan dan membukukan pendapatan dan belanja sejumlah:</p><table class="dk-sr"><colgroup><col style="width:16mm"><col style="width:78mm"><col style="width:11mm"><col style="width:30mm"><col></colgroup>'+rows+'</table></div>'+
- '<div class="dk-sg"><div class="dk-sgc"><div>'+esc(X.tmp)+', '+esc(dkDt(X.tgl))+'</div><div>'+esc(X.jab)+' '+esc(X.SEK)+'</div><div class="dk-gap"></div><div>'+esc(X.kep)+'</div><div>NIP. '+esc(X.kepNip)+'</div></div></div></div></div>'}
+ '<div class="dk-sg"><div class="dk-sgc"><div>'+esc(X.tmp)+', '+esc(dkDt(X.tgl))+'</div><div>'+esc(X.jab)+' '+esc(X.SEK)+'</div><div class="dk-gap"></div><div>'+esc(X.kep)+'</div><div>NIP. '+esc(X.kepNip)+'</div></div></div></div><div class="dk-ver">Versi '+esc(X.ver)+'</div></div>'}
 function dkSPTJM(X,M){
  const r=(lab,v,o)=>{o=o||{};return'<tr class="'+(o.b?'b':'')+'"><td class="l1 '+(o.i?'i':'')+'">'+lab+'</td><td class="rp">'+(o.nr?'':'Rp')+'</td><td class="a">'+(o.nr?'':dkF(v,1))+'</td><td></td></tr>'};
  const jn=['Jenis Belanja Barang dan Jasa','Jenis Belanja Modal Peralatan dan Mesin','Jenis Belanja Modal Alat Kantor Lainnya'],j=X.jn;
@@ -870,7 +879,7 @@ function dkSPTJM(X,M){
  const ie=(a,b)=>'<tr><td>'+a+'</td><td>:</td><td>'+b+'</td></tr>';
  return'<div class="dk-pg" data-doc="sptjm">'+admKop()+'<div class="dk-ttl"><u>SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK</u><div class="s">'+esc(dkNomor(X,M))+'</div></div>'+
  '<table class="dk-if">'+ie('1. Nama SKPD',esc(X.skpd))+ie('2. Unit Organisasi',esc(X.SEK))+ie('3. Kecamatan',esc(X.kec||'………………'))+ie('4. Tanggal',esc(dkDt(X.tgl)))+ie('5. Kegiatan',esc(X.keg))+'</table>'+
- '<p class="dk-ps">Saya yang bertanda tangan dibawah ini menyatakan bahwa bertanggung jawab secara formal dan materiil atas kebenaran realisasi penerimaan dan pengeluaran Dana '+esc(X.jp)+' serta kebenaran perhitungan dan setoran pajak yang telah dipungut atas penggunaan Dana '+esc(X.jp)+' pada triwulan '+M.T+' tahun anggaran '+esc(M.yr)+' dengan rincian sebagai berikut:</p>'+
+ '<p class="dk-ps">Saya yang bertanda tangan di bawah ini menyatakan bahwa bertanggung jawab secara formal dan materiil atas kebenaran realisasi penerimaan dan pengeluaran Dana '+esc(X.jp)+' serta kebenaran perhitungan dan setoran pajak yang telah dipungut atas penggunaan dana tersebut pada tahun anggaran '+esc(M.yr)+' dengan rincian sebagai berikut:</p>'+
  '<table class="dk-am">'+rows+'</table>'+
  '<p class="dk-ps">Bukti-bukti atas belanja tersebut pada huruf C disimpan pada Satdik '+esc(X.SEK)+' untuk kelengkapan Administrasi dan keperluan pemeriksaan sesuai peraturan perundang-undangan. Apabila bukti-bukti tersebut tidak benar yang mengakibatkan kerugian daerah, saya bertanggungjawab sepenuhnya atas kerugian daerah dimaksud sesuai kewenangan saya berdasarkan ketentuan peraturan perundang-undangan.</p>'+
  '<p class="dk-ps">Demikian Surat Pernyataan ini dibuat dengan sebenarnya.</p>'+
@@ -976,7 +985,7 @@ function dkRenderIsi(){const el=$('sp_dk');if(!el)return;dkLoad();
  const sr=[[M.qm?'Saldo awal triwulan (saldo BKU akhir triwulan sebelumnya)':'Saldo awal SP3B = saldo akhir tahun lalu di BKU (kumulatif 1 Januari s/d akhir triwulan '+M.T+')',M.SA],['&nbsp;&nbsp;↳ saldo akhir tahun lalu (baris “Saldo …” di BKU'+(M.sb.sdRows.length?': '+M.sb.sdRows.map(x=>esc(x.ur)+' '+dkFmt(x.v,0)).join(' + '):'')+')',M.sb.saldoThn],].concat(M.qm?[['&nbsp;&nbsp;↳ + penerimaan sebelum triwulan ini (di luar bunga/adm bank/pajak)',M.sb.preIn],['&nbsp;&nbsp;↳ − belanja sebelum triwulan ini',M.sb.preOut]]:[]).concat(M.silpa?[['&nbsp;&nbsp;↳ + SiLPA kuncian (input manual)',M.silpa]]:[]).concat([['Pendapatan BOSP/BOP Reguler (SP3B, tanpa saldo tahun lalu)',M.PR],['Penerimaan triwulan ini pada Realisasi (pendapatan + saldo tahun lalu Rp '+dkFmt(M.rl.sdIn,0)+')',M.rl.rCur],['Pendapatan Kinerja',M.PK],['Belanja Barang dan Jasa (5.1.02)',M.bR[0]+M.bK[0]],['Belanja Modal KIB-B (5.2.02)',M.bR[1]+M.bK[1]],['Belanja Modal KIB-E (5.2.05)',M.bR[2]+M.bK[2]]]).map(a=>'<tr><td>'+a[0]+'</td><td class="n">'+dkFmt(a[1],0)+'</td></tr>').join('')+'<tr class="t"><td>Saldo akhir (saldo awal + pendapatan − belanja)</td><td class="n">'+dkFmt(M.SK,0)+'</td></tr>';
  el.innerHTML='<div class="sp-info rk3-np"><b>'+esc(X.sek)+'</b> &nbsp;•&nbsp; Triwulan '+M.T+' ('+RK3_TW[M.T-1]+' '+esc(M.yr)+') &nbsp;•&nbsp; Dokumen: <b>'+DK_DOC[dk.tab]+'</b><br><small style="color:#64748b">Angka belanja diambil dari tab <b>Rekap Belanja (Triwulan)</b>; saldo &amp; pendapatan dari BKU; anggaran dari RKAS. Kop surat, kepala sekolah &amp; bendahara mengikuti tab <b>MENU</b> (kop saat ini: '+esc(String((A.k&&A.k[2])||'-'))+').</small></div>'+
  '<div class="tools rk3-np"><div><label>TRIWULAN</label><select onchange="dkTw(this.value)">'+twOpt+'</select></div>'+inp('klas','NOMOR KLASIFIKASI',X.klas)+inp('urut','NOMOR URUT SURAT','mis. 3739')+inp('opd','KODE OPD',X.opd)+inp('tgl','TANGGAL DOKUMEN',dkToday(),'date')+inp('tmp','TEMPAT PENANDATANGANAN',X.tmp)+
- '<div><label>JENIS DANA</label><select onchange="dkSet(\'jenis\',this.value)"><option value="" '+(!f.jenis?'selected':'')+'>Otomatis ('+X.jn+')</option><option value="BOP" '+(f.jenis==='BOP'?'selected':'')+'>BOP (PAUD/TK/KB)</option><option value="BOS" '+(f.jenis==='BOS'?'selected':'')+'>BOS (SD/SMP)</option></select></div>'+
+ '<div><label>JENJANG</label><select onchange="dkSet(\'jenjang\',this.value)">'+Object.keys(DK_JENJ).map(k=>'<option value="'+k+'" '+(X.jj===k?'selected':'')+'>'+DK_JENJ[k].lab+'</option>').join('')+'</select></div>'+inp('ver','VERSI (CETAK SP3B)',dkVer())+'<div><label>JENIS DANA</label><select onchange="dkSet(\'jenis\',this.value)"><option value="" '+(!f.jenis?'selected':'')+'>Otomatis ('+X.jn+')</option><option value="BOP" '+(f.jenis==='BOP'?'selected':'')+'>BOP (PAUD/TK/KB)</option><option value="BOS" '+(f.jenis==='BOS'?'selected':'')+'>BOS (SD/SMP)</option></select></div>'+
  '<div><label>DASAR SP3B</label><select onchange="dkSet(\'mode\',this.value)"><option value="q" '+(f.mode!=='k'?'selected':'')+'>Per triwulan — format Dinas (saldo awal = saldo akhir triwulan sebelumnya)</option><option value="k" '+(f.mode==='k'?'selected':'')+'>Kumulatif s/d triwulan (saldo awal = saldo tahun lalu)</option></select></div>'+inp('silpa','SILPA KUNCIAN (RP) — masuk ke saldo awal','0')+
  '<div class="bg"><button class="btn y" onclick="dkPrint(0)">🖨 CETAK '+DK_DOC[dk.tab].toUpperCase().replace('_',' ')+'</button><button class="btn r" onclick="dkPrint(0)">📄 SAVE PDF</button><button class="btn g" onclick="dkPrint(1)">🖨 CETAK SEMUA (4)</button><button class="btn r" onclick="dkReset()">↺ Reset Isian</button></div></div>'+
  '<details class="dk-adv rk3-np"><summary>⚙ Pengaturan lanjutan — kop surat, identitas, koreksi angka &amp; sumber angka</summary><div class="dk-advb">'+
@@ -1064,6 +1073,7 @@ try{Object.defineProperty(window,'mnTab',{configurable:true,get(){return mnTab}}
 try{Object.defineProperty(window,'mnSet',{configurable:true,get(){return mnSet}})}catch(e){}
 try{Object.defineProperty(window,'mnTm',{configurable:true,get(){return mnTm}})}catch(e){}
 try{Object.defineProperty(window,'mnLihat',{configurable:true,get(){return mnLihat}})}catch(e){}
+try{Object.defineProperty(window,'dkVerSet',{configurable:true,get(){return dkVerSet}})}catch(e){}
 try{Object.defineProperty(window,'mnCetak',{configurable:true,get(){return mnCetak}})}catch(e){}
 try{Object.defineProperty(window,'mnReset',{configurable:true,get(){return mnReset}})}catch(e){}
 try{Object.defineProperty(window,'mnRender',{configurable:true,get(){return mnRender}})}catch(e){}
@@ -1122,7 +1132,8 @@ function mnRender(){const el=$('sp_mn');if(!el)return;dkLoad();rk3Load();
  const inp=(k,ph,v)=>'<input value="'+esc(v!=null?v:(f[k]||''))+'" placeholder="'+esc(ph||'')+'" onchange="mnSet(\''+k+'\',this.value)">';
  const num=(k,auto)=>'<input inputmode="numeric" class="r" value="'+V(k)+'" placeholder="'+(auto!=null?dkFmt(dkR(auto),0):'0')+'" onchange="mnSet(\''+k+'\',this.value)">';
  const bio='<table class="mn-t bio"><tr><td>NPSN</td><td>'+inp('npsn','isi NPSN',(spMeta||{}).npsn||'')+'</td></tr><tr><td>NAMA SEKOLAH</td><td>'+inp('sek','nama sekolah',nm)+'</td></tr><tr><td>KECAMATAN</td><td>'+inp('kec','kecamatan',dkT(f.kec)||dkT(X.kec))+'</td></tr>'+
-  '<tr><td>STATUS SEKOLAH</td><td><select onchange="mnSet(\'status\',this.value)"><option '+(st==='Negeri'?'selected':'')+'>Negeri</option><option '+(st==='Swasta'?'selected':'')+'>Swasta</option></select></td></tr></table>'+
+  '<tr><td>JENJANG</td><td><select onchange="mnSet(\'jenjang\',this.value)">'+Object.keys(DK_JENJ).map(k=>'<option value="'+k+'" '+(X.jj===k?'selected':'')+'>'+DK_JENJ[k].lab+' ('+DK_JENJ[k].jn+')</option>').join('')+'</select></td></tr><tr><td>STATUS SEKOLAH</td><td><select onchange="mnSet(\'status\',this.value)"><option '+(st==='Negeri'?'selected':'')+'>Negeri</option><option '+(st==='Swasta'?'selected':'')+'>Swasta</option></select></td></tr></table>'+
+  '<table class="mn-t bio" style="margin-top:12px"><tr><td>VERSI APLIKASI DINAS <small>(tercetak di bawah SP3B)</small></td><td><input value="'+esc(dkVer())+'" placeholder="'+DK_VER_DEF+'" onchange="dkVerSet(this.value)"></td></tr></table>'+
   '<table class="mn-t bio" style="margin-top:12px"><tr><td>NAMA KEPALA SEKOLAH</td><td>'+inp('kep','nama kepala sekolah',dkT(f.kep)||dkT((spMeta||{}).kep)||dkT(DP.ks)||dkT(dkA('kN')))+'</td></tr><tr><td>NIP KEPSEK</td><td>'+inp('kepNip','NIP',dkT(f.kepNip)||dkT((spMeta||{}).kepNip)||dkT(DP.nipKs)||dkT(dkA('kNip'))||dkT(dkA('kNik')))+'</td></tr><tr><td>NAMA BENDAHARA</td><td>'+inp('bend','nama bendahara',dkT(f.bend)||dkT((spMeta||{}).bend)||dkT(DP.bd)||dkT(dkA('bN')))+'</td></tr><tr><td>NIP BENDAHARA</td><td>'+inp('bendNip','NIP',dkT(f.bendNip)||dkT((spMeta||{}).bendNip)||dkT(DP.nipBd)||dkT(dkA('bNip'))||dkT(dkA('bNik')))+'</td></tr></table>';
  const pend=spRows.filter(r=>r.iso&&r.iso.slice(0,4)===yr&&dkIsPend(r)).sort((a,b)=>a.iso<b.iso?-1:a.iso>b.iso?1:0);
  const ds=pend.map(r=>{const c=dkCls(r);return{lab:c.k?'KINERJA '+yr:'TAHAP-'+(c.th||1),iso:r.iso,v:+r.pm||0,tw:Math.ceil(+r.iso.slice(5,7)/3)}});
@@ -1184,7 +1195,7 @@ function docs(tw,doc,dua){if(!muat())return'';const out=[];
  (tw?[tw]:[1,2,3,4]).forEach(t=>diTw(t,()=>{(doc<0?[0,1,2,3]:[doc]).forEach(i=>{dk.tab=i;dk.all=false;const h=dkDocHtml();out.push(h);if(dua)out.push(h)})}));
  return out.join('')}
 function cetak(){pgSet('sp3b');$('pg').textContent='@page{size:215mm 330mm;margin:12mm 15mm}';const done=()=>{removeEventListener('afterprint',done);pgSet('sp3b')};addEventListener('afterprint',done);setTimeout(()=>window.print(),200)}
-const KUNCI=()=>[SP_LS,RK3_LS,DK_LS,ADM_LS,RK_LS];
+const KUNCI=()=>[SP_LS,RK3_LS,DK_LS,ADM_LS,RK_LS,DK_VER_LS];
 function cadangan(){const o={};KUNCI().forEach(k=>{const v=localStorage.getItem(k);if(v!=null)o[k]=v});return o}
 function pulihkan(o){KUNCI().forEach(k=>{if(o&&typeof o[k]==='string')localStorage.setItem(k,o[k]);else localStorage.removeItem(k)})}
 function migrasi(logo,kop){dkAdm();if(logo)A.logo=logo;if(kop){A.kopImg=kop;A.mode='upload'}dkKopSave()}
