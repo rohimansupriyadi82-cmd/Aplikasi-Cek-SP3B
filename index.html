@@ -2504,4 +2504,92 @@ if(app){var mo=new MutationObserver(function(){app.querySelectorAll('.kpi b').fo
 mo.observe(app,{childList:true,subtree:true});}
 })();
 </script>
+<style id="efek3">
+/* ===== RUNNING TEXT ===== */
+.tk{position:relative;display:flex;align-items:stretch;height:50px;background:linear-gradient(100deg,#040f35,#0a2a73 50%,#071f5c);color:#fff;overflow:hidden;border-bottom:1px solid #ffffff22;box-shadow:0 8px 22px -10px #040f35cc;z-index:3}
+.tk::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,#5aa9ff,#ffc02e,#b48cff,transparent);background-size:200% 100%;animation:tkl 4s linear infinite}
+.tk::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,#ffc02e88,transparent)}
+@keyframes tkl{to{background-position:-200% 0}}
+.tk .lb{position:relative;z-index:3;flex:none;display:flex;align-items:center;gap:9px;padding:0 34px 0 18px;font:800 12.5px "Segoe UI",Arial;letter-spacing:.14em;text-transform:uppercase;color:#3a2a00;background:linear-gradient(180deg,#ffd75e,#f4a900);clip-path:polygon(0 0,100% 0,calc(100% - 22px) 100%,0 100%);box-shadow:0 0 24px #ffc02e88}
+.tk .lb .dt{width:10px;height:10px;border-radius:50%;background:#d23a2a;box-shadow:0 0 0 0 #d23a2acc;animation:ping 1.6s infinite}
+@keyframes ping{to{box-shadow:0 0 0 12px #d23a2a00}}
+.tk .lb .em{font-size:19px;animation:goyang 2.4s ease-in-out infinite;display:inline-block}
+@keyframes goyang{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg) scale(1.15)}}
+.tk .vw{position:relative;flex:1;min-width:0;overflow:hidden;display:flex;align-items:center;-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 50px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 50px),transparent)}
+.tk .tr{display:flex;flex:none;white-space:nowrap;will-change:transform;animation:tkgeser var(--dur,60s) linear infinite}
+.tk:hover .tr{animation-play-state:paused}
+@keyframes tkgeser{to{transform:translateX(-50%)}}
+.tk .it{display:inline-flex;align-items:center;gap:12px;padding-right:20px;font:600 15.5px "Segoe UI",Arial;letter-spacing:.01em;text-shadow:0 0 12px #5aa9ff66}
+.tk .it .ch{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-size:16px;background:linear-gradient(145deg,#ffffff30,#ffffff0d);border:1px solid #ffffff44;box-shadow:0 0 14px #5aa9ff66 inset,0 0 14px #5aa9ff44}
+.tk .it b{font-weight:800;background:linear-gradient(100deg,#ffc02e,#fff2b0,#ffc02e);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:emas 3s linear infinite}
+.tk .sp{display:inline-grid;place-items:center;padding-right:20px;font-size:17px;color:#ffc02e;filter:drop-shadow(0 0 8px #ffc02e)}
+.tk .sp i{display:inline-block;font-style:normal;animation:putar 5s linear infinite}
+.tk .jm{position:relative;z-index:3;flex:none;display:flex;align-items:center;padding:0 16px 0 24px;font:700 12px "Segoe UI",Arial;color:#9cc4ff;background:linear-gradient(90deg,transparent,#071f5c 40%);letter-spacing:.06em}
+/* ===== HEADER CREDIT ===== */
+.hd .by{display:inline-flex;align-items:center;gap:8px;margin-top:10px;padding:5px 14px 5px 6px;border-radius:30px;font:600 12.5px "Segoe UI",Arial;color:#fff;background:linear-gradient(100deg,#ffffff22,#ffffff0a);border:1px solid #ffffff40;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 16px #0005,0 0 18px #5aa9ff33 inset;position:relative;overflow:hidden}
+.hd .by .k{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:linear-gradient(145deg,#ffd75e,#f4a900);color:#3a2a00;font-size:12px;box-shadow:0 0 12px #ffc02e}
+.hd .by strong{font-weight:800;background:linear-gradient(100deg,#ffc02e,#fff2b0,#ffc02e);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:emas 3s linear infinite;letter-spacing:.02em}
+.hd .by::after{content:"";position:absolute;top:0;bottom:0;left:0;width:30%;background:linear-gradient(105deg,transparent,#fff5,transparent);transform:translateX(-140%) skewX(-20deg);animation:sapu2 5s ease-in-out infinite}
+/* ===== FOOTER ===== */
+.ft2{position:relative;display:grid!important;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;padding:20px 28px 22px!important;background:linear-gradient(100deg,#040f35,#0a2a73 50%,#082463)!important;overflow:hidden}
+.ft2::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#ffc02e,#5aa9ff,#b48cff,#ffc02e);background-size:200% 100%;animation:tkl 5s linear infinite}
+.ft2>span{justify-self:start;color:#cfe0ff}
+.ft2>i{justify-self:end;text-align:right;color:#ffe9a8!important}
+.ft2 .cr{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 26px;border-radius:16px;background:linear-gradient(145deg,#ffffff1c,#ffffff08);border:1px solid #ffffff3a;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 8px 26px #0006,0 0 30px #5aa9ff22 inset;text-align:center}
+.ft2 .cr small{font:600 11px "Segoe UI",Arial;letter-spacing:.22em;text-transform:uppercase;color:#9cc4ff}
+.ft2 .cr small .hr{display:inline-block;color:#ff5d73;animation:detak 1.2s ease-in-out infinite;filter:drop-shadow(0 0 6px #ff5d73)}
+@keyframes detak{0%,100%{transform:scale(1)}15%{transform:scale(1.35)}30%{transform:scale(1)}45%{transform:scale(1.25)}}
+.ft2 .cr b{font:900 clamp(18px,2.2vw,26px)/1.1 "Segoe UI",Arial;letter-spacing:.03em;background:linear-gradient(100deg,#ffb300,#fff2b0 40%,#ffb300 60%,#fff2b0);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:emas 3.5s linear infinite;filter:drop-shadow(0 0 12px #ffc02e77)}
+.ft2 .cr em{font:600 11.5px "Segoe UI",Arial;font-style:normal;color:#cfe0ff;letter-spacing:.08em}
+.ft2 .ds{grid-column:1/-1;position:relative;display:none;align-items:center;gap:14px;padding:12px 18px;border-radius:14px;background:linear-gradient(100deg,#ffc02e1f,#ffffff0d 45%,#5aa9ff1a);border:1px solid #ffc02e55;box-shadow:0 0 26px #ffc02e1a inset;color:#e6efff;font:500 13px/1.55 "Segoe UI",Arial;overflow:hidden}
+.ft2 .ds::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,#ffd75e,#f4a900);box-shadow:0 0 14px #ffc02e}
+.ft2 .ds .ik{flex:none;display:grid;place-items:center;width:34px;height:34px;margin-left:6px;border-radius:50%;font:800 17px Georgia,serif;font-style:italic;color:#3a2a00;background:linear-gradient(145deg,#ffd75e,#f4a900);box-shadow:0 0 0 0 #ffc02ecc;animation:ping2 2.4s infinite}
+@keyframes ping2{to{box-shadow:0 0 0 12px #ffc02e00}}
+.ft2 .ds b{color:#ffd75e;font-weight:800;letter-spacing:.02em}
+.ft2 .ds::after{content:"";position:absolute;top:0;bottom:0;left:0;width:25%;background:linear-gradient(105deg,transparent,#ffffff1f,transparent);transform:translateX(-140%) skewX(-20deg);animation:sapu2 8s ease-in-out infinite}
+@media(max-width:860px){.ft2 .ds{display:flex;text-align:left;font-size:12.5px}.sbn{display:none!important}}
+@media(prefers-reduced-motion:reduce){.ft2 .ds .ik,.ft2 .ds::after{animation:none!important}}
+/* ===== KARTU INFORMASI SIDEBAR ===== */
+.sbn{position:relative;z-index:1;margin:16px 14px 0;padding:12px 13px 13px 16px;border-radius:14px;overflow:hidden;color:#dbe8ff;font:500 11.6px/1.6 "Segoe UI",Arial;background:linear-gradient(150deg,#ffffff1f,#ffffff08 55%,#ffc02e14);border:1px solid #ffffff2e;box-shadow:0 8px 22px #0004,0 0 22px #5aa9ff1f inset;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.sbn::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,#ffd75e,#f4a900);box-shadow:0 0 14px #ffc02e}
+.sbn::after{content:"";position:absolute;top:0;bottom:0;left:0;width:35%;background:linear-gradient(105deg,transparent,#ffffff22,transparent);transform:translateX(-140%) skewX(-20deg);animation:sapu2 8s ease-in-out infinite;pointer-events:none}
+.sbn .hh{display:flex;align-items:center;gap:8px;margin-bottom:7px;font:800 10.5px "Segoe UI",Arial;letter-spacing:.18em;text-transform:uppercase;color:#ffd75e}
+.sbn .ik{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font:800 13px Georgia,serif;font-style:italic;color:#3a2a00;background:linear-gradient(145deg,#ffd75e,#f4a900);box-shadow:0 0 0 0 #ffc02ecc;animation:ping2 2.4s infinite}
+.sbn b{color:#ffd75e;font-weight:800}
+@media(prefers-reduced-motion:reduce){.sbn .ik,.sbn::after{animation:none!important}}
+@media print{.sbn{display:none!important}}
+@media(max-width:860px){.ft2{grid-template-columns:1fr!important;text-align:center;justify-items:center}.ft2>span,.ft2>i{justify-self:center;text-align:center}.tk{height:44px}.tk .lb{padding:0 26px 0 12px;font-size:11px}.tk .lb .tx{display:none}.tk .jm{display:none}.tk .it{font-size:14px}.hd .by{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.tk .tr{animation-duration:140s!important}.tk::before,.tk .lb .dt,.tk .lb .em,.tk .sp i,.tk .it b,.hd .by strong,.hd .by::after,.ft2::before,.ft2 .cr b,.ft2 .cr small .hr{animation:none!important}}
+@media print{.tk,.hd .by{display:none!important}}
+</style>
+<script id="efek3js">
+(function(){
+var Q=[
+['💪','Kerja kerasmu berarti bagi sekolah; <b>tetap semangat</b>, jaga kesehatan, dan semoga sinkron selalu lancar tanpa error.'],
+['🧘','Data boleh menumpuk dan tenggat boleh mepet, tapi <b>ketenanganmu</b> selalu jadi penyelamat.'],
+['🤝','<b>Salam satu data:</b> tangguh menghadapi revisi, sabar menghadapi kendala teknis.']];
+var IC=['🌟','✨','💙'];
+var one=Q.map(function(q,i){return '<span class="it"><span class="ch">'+q[0]+'</span><span>'+q[1]+'</span></span><span class="sp"><i>'+IC[i%3]+'</i></span>'}).join('');
+var bar=document.createElement('div');bar.className='tk noprint';bar.setAttribute('role','marquee');bar.setAttribute('aria-label','Kata motivasi untuk operator sekolah');
+bar.innerHTML='<div class="lb"><span class="dt"></span><span class="em">🚀</span><span class="tx">Semangat Operator</span></div><div class="vw"><div class="tr"><div style="display:flex">'+one+'</div><div style="display:flex" aria-hidden="true">'+one+'</div></div></div><div class="jm" id="tkjm"></div>';
+var body=document.querySelector('.body');body.parentNode.insertBefore(bar,body);
+var tr=bar.querySelector('.tr');
+function dur(){var w=tr.scrollWidth/2;tr.style.setProperty('--dur',Math.max(30,w/70)+'s')}
+dur();addEventListener('resize',dur);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(dur);
+function jm(){var e=document.getElementById('tkjm');if(!e)return;var h=new Date().getHours(),s=h<11?'Selamat pagi':h<15?'Selamat siang':h<18?'Selamat sore':'Selamat malam';e.textContent=s+' 👋'}
+jm();setInterval(jm,60000);
+var sb=document.querySelector('.sb'),mas=sb&&sb.querySelector('.mas');
+if(sb){var n=document.createElement('div');n.className='sbn noprint';n.innerHTML='<div class="hh"><span class="ik">i</span>Informasi</div><b>Sebagai informasi,</b> aplikasi ini kami buat secara mandiri untuk membantu operasional internal, sedangkan untuk kebutuhan pelaporan tetap mengacu dan menggunakan aplikasi dari dinas.';
+sb.insertBefore(n,mas||null)}
+/* kredit header */
+var sub=document.querySelector('.hd .sub');
+if(sub){var by=document.createElement('div');by.className='by';by.innerHTML='<span class="k">✦</span><span>Dibuat oleh <strong>Rohiman Supriyadi</strong></span>';sub.appendChild(by)}
+/* kredit footer */
+var ft=document.querySelector('.ft2');
+if(ft){var sp=ft.querySelector('span'),it=ft.querySelector('i');
+var cr=document.createElement('div');cr.className='cr';cr.innerHTML='<small>Dibuat dengan <span class="hr">♥</span> oleh</small><b>Rohiman Supriyadi</b><em>© 2026 · SP3B BOSP Kabupaten Bekasi</em>';
+if(it)ft.insertBefore(cr,it);else ft.appendChild(cr);
+var ds=document.createElement('div');ds.className='ds';ds.innerHTML='<span class="ik">i</span><span><b>Sebagai informasi,</b> aplikasi ini kami buat secara mandiri untuk membantu operasional internal, sedangkan untuk kebutuhan pelaporan tetap mengacu dan menggunakan aplikasi dari dinas.</span>';ft.appendChild(ds)}
+})();
+</script>
 </body></html>
