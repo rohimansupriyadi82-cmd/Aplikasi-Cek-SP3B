@@ -365,6 +365,217 @@ table.t{border-collapse:collapse;width:100%;font-size:13px}.t th{position:sticky
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+/* ===== KOP DARI WORD / EXCEL → gambar kop + teks yang bisa diedit ===== */
+window.KopDoc=(function(){
+const loadImg=src=>new Promise(ok=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src});
+const MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',bmp:'image/bmp',webp:'image/webp',svg:'image/svg+xml'};
+const STOP=/^\s*(nomor|no\.\s|lampiran|perihal|hal\s*:|sifat|surat\s|berita acara|laporan|daftar|yang bertanda)/i;
+const all=(el,n)=>Array.from(el.getElementsByTagName(n));
+const kid=(el,n)=>el?Array.from(el.children).find(c=>c.nodeName===n):null;
+const va=(el,a)=>el?el.getAttribute(a||'w:val'):null;
+const on=el=>!!el&&!/^(0|false|none|off)$/.test(va(el)||'');
+const xml=async(z,p)=>{const f=z.file(p);return f?new DOMParser().parseFromString(await f.async('string'),'application/xml'):null};
+
+/* ---------- WORD ---------- */
+function rProps(rp,base){const o=Object.assign({},base);if(!rp)return o;
+ const sz=kid(rp,'w:sz'),f=kid(rp,'w:rFonts'),c=kid(rp,'w:color');
+ if(sz)o.pt=va(sz)/2;if(f&&va(f,'w:ascii'))o.font=va(f,'w:ascii');if(c&&/^[0-9a-f]{6}$/i.test(va(c)))o.color='#'+va(c);
+ if(kid(rp,'w:b'))o.b=on(kid(rp,'w:b'));if(kid(rp,'w:i'))o.i=on(kid(rp,'w:i'));if(kid(rp,'w:u'))o.u=on(kid(rp,'w:u'));if(kid(rp,'w:caps'))o.caps=on(kid(rp,'w:caps'));return o}
+async function styles(z){const d=await xml(z,'word/styles.xml'),m={};let def={pt:11,font:'Times New Roman',color:'#000000'},al='';
+ if(!d)return{get:()=>({run:def,al})};
+ const dd=all(d,'w:rPrDefault')[0];if(dd)def=rProps(kid(dd,'w:rPr'),def);
+ let normal='';all(d,'w:style').forEach(s=>{const id=va(s,'w:styleId');m[id]=s;if(va(s,'w:type')==='paragraph'&&va(s,'w:default')==='1')normal=id});
+ const get=(id,n)=>{const s=m[id||normal];if(!s||n>8)return{run:def,al:''};const base=kid(s,'w:basedOn')?get(va(kid(s,'w:basedOn')),(n||0)+1):{run:def,al:''};
+  const pp=kid(s,'w:pPr');return{run:rProps(kid(s,'w:rPr'),base.run),al:va(kid(pp,'w:jc'))||base.al,bdr:!!(pp&&kid(kid(pp,'w:pBdr'),'w:bottom'))||base.bdr}};
+ return{get}}
+async function readDocx(buf){
+ if(!window.JSZip)throw new Error('Pustaka pembaca Word belum termuat — periksa koneksi internet');
+ const z=await JSZip.loadAsync(buf),st=await styles(z),main=await xml(z,'word/document.xml');
+ if(!main)throw new Error('Isi dokumen Word tidak ditemukan');
+ const pg=all(main,'w:pgSz')[0],mg=all(main,'w:pgMar')[0];
+ const pageW=pg?(va(pg,'w:w')-(mg?+va(mg,'w:left')+ +va(mg,'w:right'):2880))/20:468;
+ const parts=Object.keys(z.files).filter(p=>/^word\/header\d*\.xml$/.test(p)).sort();parts.push('word/document.xml');
+ for(const part of parts){
+  const d=part==='word/document.xml'?main:await xml(z,part);
+  const rd=await xml(z,part.replace('word/','word/_rels/')+'.rels'),rel={};
+  if(rd)all(rd,'Relationship').forEach(r=>rel[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const inFallback=e=>{for(let x=e;x;x=x.parentNode)if(x.nodeName==='mc:Fallback')return true;return false};
+  const M={lines:[],left:[],right:[],rule:'',pageW,skip:0};let seen=0;
+  for(const p of all(d,'w:p')){
+   if(inFallback(p))continue;
+   const pp=kid(p,'w:pPr'),s=st.get(va(kid(pp,'w:pStyle'))),al=va(kid(pp,'w:jc'))||s.al;
+   const own=Array.from(p.getElementsByTagName('w:r')).filter(r=>{let x=r.parentNode;while(x&&x.nodeName!=='w:p')x=x.parentNode;return x===p&&!inFallback(r)});
+   let runs=[],imgs=[];
+   for(const r of own){
+    const pr=rProps(kid(r,'w:rPr'),s.run);
+    for(const c of Array.from(r.children)){
+     if(c.nodeName==='w:t')runs.push(Object.assign({},pr,{t:pr.caps?c.textContent.toUpperCase():c.textContent}));
+     else if(c.nodeName==='w:tab')runs.push(Object.assign({},pr,{t:'    '}));
+     else if(c.nodeName==='w:br')runs.push({br:1});
+     else if(/^(w:drawing|w:pict|w:object|mc:AlternateContent)$/.test(c.nodeName)){
+      const box=c.nodeName==='mc:AlternateContent'?kid(c,'mc:Choice')||c:c;
+      for(const b of [...all(box,'a:blip'),...all(box,'v:imagedata')]){
+       const id=b.getAttribute('r:embed')||b.getAttribute('r:id'),t=rel[id];if(!t)continue;
+       const path=t.startsWith('/')?t.slice(1):'word/'+t.replace(/^\.\//,''),ext=path.split('.').pop().toLowerCase(),f=z.file(path);
+       if(!f||!MIME[ext]){M.skip++;continue}
+       const img=await loadImg('data:'+MIME[ext]+';base64,'+await f.async('base64'));if(!img)continue;
+       let h=null,w=null,x=null,side='';
+       const ex=all(box,'wp:extent')[0];if(ex){w=ex.getAttribute('cx')/12700;h=ex.getAttribute('cy')/12700}
+       else{const sh=all(box,'v:shape')[0],sty=sh?sh.getAttribute('style')||'':'';const mw=/(?:^|;)width:([\d.]+)pt/.exec(sty),mh=/(?:^|;)height:([\d.]+)pt/.exec(sty);if(mw&&mh){w=+mw[1];h=+mh[1]}}
+       const ph=all(box,'wp:positionH')[0];if(ph){const a=all(ph,'wp:align')[0],o=all(ph,'wp:posOffset')[0];if(a)side=a.textContent==='right'?'right':a.textContent==='left'?'left':'';if(o)x=o.textContent/12700}
+       if(!w){w=70*img.width/img.height;h=70}
+       imgs.push({img,w,h,side:side||(x!=null?(x+w/2>pageW/2?'right':'left'):'')})}
+      /* kotak teks: paragrafnya ikut dibaca oleh perulangan utama */
+     }}}
+   const text=runs.map(r=>r.t||'').join('').trim();
+   if(text&&STOP.test(text)&&(M.lines.length||part==='word/document.xml'))break;
+   imgs.forEach(im=>{if(!im.side)im.side=(M.lines.length||M.left.length)?'right':'left';M[im.side].push(im)});
+   if(text){let cur=[];runs.concat([{br:1}]).forEach(r=>{if(r.br){if(cur.some(q=>q.t.trim()))M.lines.push({runs:cur,al});cur=[]}else cur.push(r)});seen++}
+   const bb=pp&&kid(kid(pp,'w:pBdr'),'w:bottom'),shape=own.some(r=>all(r,'v:line').length||all(r,'wps:wsp').some(w=>!all(w,'w:txbxContent').length));
+   if((bb||s.bdr||shape)&&M.lines.length){M.rule=bb&&va(bb)==='single'?'single':'double';break}
+   if(M.lines.length>=9)break;
+  }
+  if(M.lines.length||M.left.length||M.right.length)return M;
+ }
+ throw new Error('Kop tidak ditemukan. Letakkan kop di bagian paling atas dokumen (atau di Header)')}
+
+/* ---------- EXCEL: sel, kotak teks/WordArt, gambar (termasuk yang digabung/grup), gambar di Header ---------- */
+const KUNCIKOP=/taman kanak|sekolah|yayasan|pemerintah|dinas|negeri|paud|kecamatan|kabupaten|\bjl\b|jalan|npsn|e-?mail/i;
+const tag=(el,n)=>el?Array.from(el.getElementsByTagNameNS('*',n)):[];
+const one=(el,n)=>tag(el,n)[0];
+const rid=(el,n)=>el?(el.getAttribute('r:'+n)||el.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships',n)):null;
+const jalur=(dari,t)=>{if(t.startsWith('/'))return t.slice(1);const a=dari.split('/');a.pop();t.split('/').forEach(x=>{if(x==='..')a.pop();else if(x!=='.')a.push(x)});return a.join('/')};
+async function relasi(z,p){const a=p.split('/'),n=a.pop(),d=await xml(z,a.join('/')+'/_rels/'+n+'.rels'),m={};tag(d,'Relationship').forEach(r=>m[r.getAttribute('Id')]=jalur(p,r.getAttribute('Target')));return m}
+async function gambar(z,path){const f=path&&z.file(path);if(!f)return null;const ext=path.split('.').pop().toLowerCase();return MIME[ext]?loadImg('data:'+MIME[ext]+';base64,'+await f.async('base64')):null}
+async function readXlsx(buf){
+ if(!window.ExcelJS||!window.JSZip)throw new Error('Pustaka pembaca Excel belum termuat — periksa koneksi internet');
+ const z=await JSZip.loadAsync(buf),wbx=await xml(z,'xl/workbook.xml');
+ if(!wbx)throw new Error('File ini bukan Excel .xlsx yang bisa dibaca (mungkin diberi kata sandi)');
+ const wrel=await relasi(z,'xl/workbook.xml'),th=await xml(z,'xl/theme/theme1.xml'),cs=one(th,'clrScheme');
+ const tema=cs?Array.from(cs.children).map(c=>{const v=c.firstElementChild;return'#'+(v.getAttribute('lastClr')||v.getAttribute('val'))}):[];
+ const skema={dk1:0,tx1:0,lt1:1,bg1:1,dk2:2,tx2:2,lt2:3,bg2:3,accent1:4,accent2:5,accent3:6,accent4:7,accent5:8,accent6:9};
+ const warnaSel=c=>!c?'#000000':c.argb?'#'+c.argb.slice(-6):c.theme!=null?tema[[1,0,3,2][c.theme]??c.theme]||'#000000':'#000000';
+ const info=[];
+ for(const s of tag(wbx,'sheet')){if(/hidden/i.test(s.getAttribute('state')||''))continue;const path=wrel[rid(s,'id')];if(path&&z.file(path))info.push({name:s.getAttribute('name'),path})}
+ /* gambar dibaca sendiri; dilepas dulu agar susunan yang rumit tidak membuat ExcelJS gagal */
+ const z2=await JSZip.loadAsync(buf);
+ for(const s of info){const t=await z2.file(s.path).async('string');z2.file(s.path,t.replace(/<(\w+:)?(drawing|legacyDrawing|legacyDrawingHF|picture|tableParts)\b[^>]*?(\/>|>[\s\S]*?<\/(\w+:)?\2>)/g,''))}
+ for(const p of Object.keys(z2.files).filter(p=>/^xl\/.*_rels\/.*\.rels$/.test(p))){const t=await z2.file(p).async('string');if(t.includes('Target="/xl/'))z2.file(p,t.replace(/Target="\/xl\//g,p.startsWith('xl/_rels/')?'Target="':'Target="../'))}
+ Object.keys(z2.files).filter(p=>/^xl\/drawings\//.test(p)).forEach(p=>z2.remove(p));
+ const wb=new ExcelJS.Workbook();
+ try{await wb.xlsx.load(await z2.generateAsync({type:'arraybuffer'}))}catch(e){throw new Error('Susunan file Excel ini tidak bisa dibaca — buka di Excel, Simpan Sebagai .xlsx, lalu seret lagi')}
+ const hasilSheet=[];
+ for(const s of info){const ws=wb.getWorksheet(s.name);if(!ws)continue;
+  const colW=i=>{const c=ws.getColumn(i+1);return c.hidden?0:(c.width||8.43)*5.6},rowH=i=>ws.getRow(i+1).height||15;
+  const jml=(f,n)=>{let t=0;for(let i=0;i<n;i++)t+=f(i);return t};
+  const M={lines:[],left:[],right:[],rule:'',skip:0},baris=[],pics=[];let lastRow=0,x0=1e9,x1=0;
+  for(let r=1;r<=30;r++){const runs=[];let border='',a=1e9,b=0;
+   ws.getRow(r).eachCell({includeEmpty:true},(c,n)=>{
+    const bs=c.border&&c.border.bottom&&c.border.bottom.style;if(bs)border=bs;
+    if(c.isMerged&&c.master!==c)return;const text=String(c.text==null?'':c.text).trim();if(!text)return;
+    const f=c.font||{},rich=c.value&&c.value.richText;a=Math.min(a,jml(colW,n-1));b=Math.max(b,jml(colW,n));
+    if(runs.length)runs.push({t:' ',pt:f.size||11,font:f.name});
+    (rich||[{text,font:f}]).forEach(q=>{const g=q.font||f;runs.push({t:q.text,pt:g.size||11,font:g.name||'Calibri',b:g.bold,i:g.italic,u:g.underline,color:warnaSel(g.color)})})});
+   const text=runs.map(q=>q.t).join('').trim();
+   if(text){if(STOP.test(text))break;baris.push({y:jml(rowH,r-1),row:r,runs,al:'center'});x0=Math.min(x0,a);x1=Math.max(x1,b);lastRow=r}
+   if(border&&baris.length){M.rule=border==='double'||/thick|medium/.test(border)?'double':'single';lastRow=Math.max(lastRow,r);break}
+   if(baris.length>=2&&r-lastRow>=3||baris.length>=9)break}
+  const srel=await relasi(z,s.path),sx=await xml(z,s.path),dr=one(sx,'drawing'),dp=dr&&srel[rid(dr,'id')];
+  const batas=lastRow?lastRow+2:15;
+  if(dp&&z.file(dp)){const d=await xml(z,dp),drel=await relasi(z,dp);
+   for(const an of Array.from(d.documentElement.children)){
+    const box=an.localName==='AlternateContent'?one(an,'Choice').firstElementChild:an;if(!box||!/Anchor$/.test(box.localName))continue;
+    const kids=Array.from(box.children),fr=kids.find(c=>c.localName==='from'),to=kids.find(c=>c.localName==='to'),ex=kids.find(c=>c.localName==='ext'),pos=kids.find(c=>c.localName==='pos');
+    const num=(e,n)=>+(one(e,n)||{}).textContent||0;
+    const titik=e=>({x:jml(colW,num(e,'col'))+num(e,'colOff')/12700,y:jml(rowH,num(e,'row'))+num(e,'rowOff')/12700});
+    if(fr&&num(fr,'row')>batas)continue;
+    const p=fr?titik(fr):{x:pos?pos.getAttribute('x')/12700:0,y:pos?pos.getAttribute('y')/12700:0},q=to&&titik(to);
+    const B={x:p.x,y:p.y,w:q?q.x-p.x:ex?ex.getAttribute('cx')/12700:70,h:q?q.y-p.y:ex?ex.getAttribute('cy')/12700:70};
+    const jalan=async(el,B)=>{
+     if(el.localName==='grpSp'){const gp=Array.from(el.children).find(c=>c.localName==='grpSpPr'),o=one(gp,'chOff'),e=one(gp,'chExt');
+      for(const c of Array.from(el.children)){if(!/^(pic|sp|grpSp|cxnSp)$/.test(c.localName))continue;const xf=one(c,'xfrm'),off=one(xf,'off'),ce=one(xf,'ext');let C=B;
+       if(o&&e&&off&&ce&&+e.getAttribute('cx'))C={x:B.x+(off.getAttribute('x')-o.getAttribute('x'))/e.getAttribute('cx')*B.w,y:B.y+(off.getAttribute('y')-o.getAttribute('y'))/(+e.getAttribute('cy')||1)*B.h,w:ce.getAttribute('cx')/e.getAttribute('cx')*B.w,h:ce.getAttribute('cy')/(+e.getAttribute('cy')||1)*B.h};
+       await jalan(c,C)}return}
+     if(el.localName==='cxnSp'){M.rule=M.rule||'double';return}
+     const blip=one(el,'blip');
+     if(blip){const img=await gambar(z,drel[rid(blip,'embed')]);if(img)pics.push({img,x:B.x,w:B.w||70,h:B.h||B.w*img.height/img.width});else M.skip++}
+     const tb=one(el,'txBody');if(tb){let y=B.y;for(const par of tag(tb,'p')){const runs=[];
+       for(const r of tag(par,'r')){const rp=one(r,'rPr'),t=(one(r,'t')||{}).textContent||'',lat=one(rp,'latin'),sf=rp&&Array.from(rp.children).find(c=>c.localName==='solidFill'),c=sf&&sf.firstElementChild;
+        const fam=lat&&lat.getAttribute('typeface');
+        runs.push({t,pt:rp&&rp.getAttribute('sz')?rp.getAttribute('sz')/100:11,b:rp&&rp.getAttribute('b')==='1',i:rp&&rp.getAttribute('i')==='1',font:fam&&!fam.startsWith('+')?fam:'Calibri',color:c?(c.localName==='srgbClr'?'#'+c.getAttribute('val'):tema[skema[c.getAttribute('val')]]||'#000000'):'#000000'})}
+       if(runs.some(r=>r.t.trim())){baris.push({y,row:0,runs,al:'center'});x0=Math.min(x0,B.x);x1=Math.max(x1,B.x+B.w)}
+       y+=Math.max(11,...runs.map(r=>r.pt))*1.2}}};
+    for(const el of kids)if(/^(pic|sp|grpSp|cxnSp|AlternateContent)$/.test(el.localName))await jalan(el.localName==='AlternateContent'?one(el,'Choice').firstElementChild:el,B)}}
+  /* gambar yang dipasang di Header halaman */
+  const hf=one(sx,'legacyDrawingHF'),vp=hf&&srel[rid(hf,'id')];
+  if(!pics.length&&vp&&z.file(vp)){const vrel=await relasi(z,vp),v=await z.file(vp).async('string');
+   for(const m of v.matchAll(/<v:shape\b[^>]*id="([LCR])H\w*"[^>]*?style=['"]([^'"]*)['"][\s\S]*?o:relid="([^"]+)"/g)){const img=await gambar(z,vrel[m[3]]);if(!img)continue;
+    const w=+(/width:([\d.]+)pt/.exec(m[2])||[])[1]||70,h=+(/height:([\d.]+)pt/.exec(m[2])||[])[1]||70;pics.push({img,w,h,x:{L:0,C:234,R:468-w}[m[1]]})}}
+  pics.forEach(p=>{x0=Math.min(x0,p.x);x1=Math.max(x1,p.x+p.w)});
+  M.pageW=Math.max(468,x1>x0?x1-x0:0);
+  pics.forEach(p=>M[p.x+p.w/2>(x0+x1)/2?'right':'left'].push(p));
+  M.lines=baris.sort((a,b)=>a.y-b.y).slice(0,9);
+  if(!M.lines.length&&!pics.length)continue;
+  const skor=M.lines.filter(l=>KUNCIKOP.test(l.runs.map(r=>r.t).join(''))).length*5+Math.min(M.lines.length,6)+(pics.length?6:0)+(/kop/i.test(s.name)?100:0);
+  hasilSheet.push({M,skor})}
+ if(!hasilSheet.length)throw new Error('Kop tidak ditemukan di bagian atas lembar Excel');
+ return hasilSheet.sort((a,b)=>b.skor-a.skor)[0].M}
+
+/* .xls lama: hanya teks */
+function readXls(buf){const wb=XLSX.read(new Uint8Array(buf),{type:'array'}),ws=wb.Sheets[wb.SheetNames.find(n=>/kop/i.test(n))||wb.SheetNames[0]];
+ const M={lines:[],left:[],right:[],rule:'double',pageW:468,skip:1};
+ for(const row of XLSX.utils.sheet_to_json(ws,{header:1,blankrows:true,defval:''}).slice(0,15)){const t=row.join(' ').trim();if(t&&STOP.test(t))break;if(t)M.lines.push({runs:[{t,pt:12,b:1}],al:'center'});else if(M.lines.length>1)break}
+ if(!M.lines.length)throw new Error('Kop tidak ditemukan');return M}
+
+/* ---------- tempel (Ctrl+V) / seret teks dari Word atau Excel ---------- */
+function fromHtml(html,plain){
+ const d=new DOMParser().parseFromString(html||'','text/html');d.querySelectorAll('style,script').forEach(e=>e.remove());
+ const M={lines:[],left:[],right:[],rule:'double',pageW:468,skip:0};
+ let els=Array.from(d.body.querySelectorAll('tr,p,h1,h2,h3,h4,h5,li,div')).filter(e=>!e.querySelector('tr,p,h1,h2,h3,h4,h5,li,div')&&!(e.tagName!=='TR'&&e.closest('tr')));
+ els.forEach(e=>{const t=e.textContent.replace(/\s+/g,' ').trim();if(!t)return;const s=[e,...e.querySelectorAll('*')].map(x=>x.getAttribute('style')||'').join(';'),m=/font-size:\s*([\d.]+)pt/.exec(s);
+  M.lines.push({runs:[{t,pt:m?+m[1]:12,b:!!e.querySelector('b,strong')||/font-weight:\s*(bold|[6-9]00)/.test(s)}],al:'center'})});
+ if(!M.lines.length)String(plain||'').split(/\r?\n/).map(t=>t.replace(/\s+/g,' ').trim()).filter(Boolean).forEach(t=>M.lines.push({runs:[{t,pt:12,b:1}],al:'center'}));
+ M.lines=M.lines.slice(0,9);if(!M.lines.length)throw new Error('Tidak ada teks kop yang bisa dibaca');return M}
+
+/* ---------- gambar kop ---------- */
+const famOf=f=>'"'+String(f||'Times New Roman').replace(/"/g,'')+'","Times New Roman","Liberation Serif",serif';
+function draw(M){
+ const pics=M.left.concat(M.right);
+ if(pics.length===1&&!M.lines.length||pics.length===1&&pics[0].img.width/pics[0].img.height>3.2){
+  const i=pics[0].img,k=Math.min(1,2200/i.width),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/png')}
+ const W=2200,k=W/M.pageW,c=document.createElement('canvas'),x=c.getContext('2d');
+ const fit=a=>{const h=Math.max(0,...a.map(p=>p.h));const s=h>115?115/h:1;a.forEach(p=>{p.dw=p.w*s*k;p.dh=p.h*s*k});return a.reduce((n,p)=>n+p.dw+6*k,0)};
+ const lw=fit(M.left),rw=fit(M.right),side=Math.max(lw,rw),room=W-2*side-8*k;
+ const font=(r,s)=>(r.i?'italic ':'')+(r.b?'bold ':'')+((r.pt||12)*k*s)+'px '+famOf(r.font);
+ const L=M.lines.map(l=>{const width=s=>l.runs.reduce((n,r)=>{x.font=font(r,s);return n+x.measureText(r.t).width},0);const w=width(1),s=w>room?room/w:1;return{l,s,w:width(s),h:Math.max(...l.runs.map(r=>r.pt||12))*k*s*1.18}});
+ const th=L.reduce((n,o)=>n+o.h,0),H=Math.ceil(Math.max(th,...pics.map(p=>p.dh),40)+12*k);
+ c.width=W;c.height=H;x.fillStyle='#fff';x.fillRect(0,0,W,H);
+ let px=0;M.left.forEach(p=>{x.drawImage(p.img,px,(H-8*k-p.dh)/2,p.dw,p.dh);px+=p.dw+6*k});
+ px=W;M.right.forEach(p=>{px-=p.dw;x.drawImage(p.img,px,(H-8*k-p.dh)/2,p.dw,p.dh);px-=6*k});
+ let y=Math.max(0,(H-8*k-th)/2);x.textBaseline='alphabetic';
+ L.forEach(o=>{let tx=(W-o.w)/2;o.l.runs.forEach(r=>{x.font=font(r,o.s);x.fillStyle=r.color||'#000';const w=x.measureText(r.t).width,b=y+o.h*.8;x.fillText(r.t,tx,b);if(r.u)x.fillRect(tx,b+1.5*k,w,.7*k);tx+=w});y+=o.h});
+ x.fillStyle='#000';if(M.rule==='single')x.fillRect(0,H-3*k,W,1.2*k);else if(M.rule!==''||M.lines.length){x.fillRect(0,H-5*k,W,2.4*k);x.fillRect(0,H-1.4*k,W,.8*k)}
+ return c.toDataURL('image/png')}
+
+/* teks → 6 baris kop yang bisa diedit */
+function toFields(M){
+ const k=['','','','','',''],rest=[];
+ const rx=[/^pemerintah|^yayasan/i,/^(dinas|kementerian|korwil)/i,/^(sd|sdn|smp|smpn|sma|smk|tk|paud|mi|mts|kb|sekolah|uptd|satuan)\b/i,/^(kecamatan|korwil)/i,/^(jl|jalan|alamat|kp\b|kampung)/i,/(e-?mail|website|@|npsn)/i];
+ M.lines.map(l=>l.runs.map(r=>r.t).join('').replace(/\s+/g,' ').trim()).forEach(t=>{const i=rx.findIndex((r,n)=>!k[n]&&r.test(t));if(i>=0)k[i]=t;else rest.push(t)});
+ rest.forEach(t=>{const i=k.findIndex(v=>!v);if(i>=0)k[i]=t;else k[5]+=' | '+t});
+ const p=M.left[0]||M.right[0];let logo='';
+ if(p){const s=Math.min(1,400/Math.max(p.img.width,p.img.height)),c=document.createElement('canvas');c.width=p.img.width*s;c.height=p.img.height*s;c.getContext('2d').drawImage(p.img,0,0,c.width,c.height);logo=c.toDataURL('image/png')}
+ return{k,logo}}
+const hasil=M=>({url:draw(M),teks:M.lines.length?toFields(M):null,skip:M.skip});
+async function read(f){const n=String(f.name||'').toLowerCase(),buf=await f.arrayBuffer();
+ if(/\.(docx|dotx|docm)$/.test(n))return hasil(await readDocx(buf));
+ if(/\.(xlsx|xlsm|xltx)$/.test(n))return hasil(await readXlsx(buf));
+ if(/\.xls$/.test(n))return hasil(readXls(buf));
+ throw new Error('Format .doc lama belum bisa dibaca — buka di Word lalu Simpan Sebagai .docx')}
+return{read,html:(h,p)=>hasil(fromHtml(h,p))}})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
 <style id="rapih">
@@ -1322,28 +1533,40 @@ function kopEditor(el){if(!el)return;dkAdm();const lain=dkLain(),mode=A.mode==='
  const fopt=(cur,all)=>'<option value="" '+(!cur?'selected':'')+'>'+all+'</option>'+KOP_FONTS.map(f=>'<option value="'+f+'" '+(cur===f?'selected':'')+' style="font-family:\''+f+'\'">'+f+'</option>').join('');
  el.innerHTML='<div class="kop-md">'+(lain?'':rd('contoh','Kop SDN Muara Bakti 01 (sama persis contoh)'))+rd('manual','Kop teks (isi sendiri)')+rd('upload','Unggah Kop sudah jadi')+'</div>'+
   (mode==='manual'?'<div class="kop-fs"><label>🔤 FONT KOP (semua baris)<select data-fa="1">'+fopt(A.kf,'Bawaan contoh kop (tiap baris berbeda)')+'</select></label><small>Pilih font di bawah tiap baris untuk mengatur per baris. Ukuran otomatis menyesuaikan lebar kop.</small></div><div class="kop-g">'+lab.map((l,i)=>'<label>'+l+'<input data-i="'+i+'" value="'+esc(dkKopL(i))+'"><select data-f="'+i+'" class="kop-fsel">'+fopt((A.kfl||[])[i]||'','Font: ikut pilihan semua baris')+'</select></label>').join('')+'</div><div class="kop-b"><button type="button" data-a="logo">Ganti logo</button><button type="button" data-a="def">Logo Kab. Bekasi</button><button type="button" data-a="none">Tanpa logo</button></div>':'')+
-  (mode==='upload'?'<div class="kop-dz" tabindex="0"><div class="kop-dzi">📤</div><b>Unggah Kop sudah jadi</b><div>Klik di sini atau seret file kop surat sekolah ke kotak ini</div><small>Format PNG, JPG, WEBP atau PDF (halaman 1). Kop akan tampil selebar kertas di SPTJM, Realisasi &amp; Buku Kas.</small>'+(A.kopImg?'<div class="kop-ok">✔ Kop sudah terunggah'+(A.kopImgNm?': '+esc(A.kopImgNm):'')+'</div>':'')+'</div><div class="kop-b"><button type="button" data-a="img">Pilih file kop…</button><button type="button" data-a="del">Hapus kop terunggah</button></div>':'')+
-  '<input type="file" class="kop-fl" accept="image/png,image/jpeg" hidden><input type="file" class="kop-fi" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" hidden>'+
+  (mode==='upload'?'<div class="kop-dz" tabindex="0"><div class="kop-dzi">📤</div><b>Seret file Word / Excel yang berisi kop ke sini</b><div>atau klik untuk memilih file — kop diambil otomatis dari bagian atas dokumen</div><small>Word (.docx), Excel (.xlsx), PDF (halaman 1), PNG, JPG, WEBP. Bisa juga salin kop di Word/Excel lalu tekan Ctrl+V di halaman ini.</small>'+(A.kopImg?'<div class="kop-ok">✔ Kop sudah terunggah'+(A.kopImgNm?': '+esc(A.kopImgNm):'')+'</div>':'')+'</div><div class="kop-b"><button type="button" data-a="img">Pilih file kop…</button><button type="button" data-a="del">Hapus kop terunggah</button>'+(A.kopImg&&A.kopBaca?'<button type="button" data-a="teks">✏️ Jadikan teks yang bisa diedit</button>':'')+'</div>':'')+
+  '<input type="file" class="kop-fl" accept="image/png,image/jpeg" hidden><input type="file" class="kop-fi" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf,.docx,.dotx,.docm,.xlsx,.xlsm,.xltx,.xls,.doc" hidden>'+
   '<div class="kop-t">Pratinjau hasil cetak (dipakai SPTJM, Realisasi, Buku Kas)</div><div class="kop-kertas"><div class="kop-prev"></div></div>';
  const ulang=()=>{dkKopSave();kopEditor(el);dkRenderDoc()};
  el.querySelectorAll('input[type=radio]').forEach(r=>r.onchange=()=>{A.mode=r.value;ulang()});
  el.querySelectorAll('input[data-i]').forEach(x=>{const i=+x.dataset.i;x.oninput=()=>{A.k[i]=x.value;dkKopSave()};x.onchange=()=>{dkKopSet(i,x.value);dkRenderDoc()}});
  const fl=el.querySelector('.kop-fl'),fi=el.querySelector('.kop-fi');
- el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;if(a==='logo')fl.click();else if(a==='img')fi.click();else{if(a==='del'){A.kopImg='';A.kopImgNm=''}else A.logo=a==='def'?'def':'';ulang()}});
+ el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;if(a==='logo')fl.click();else if(a==='img')fi.click();else if(a==='teks'){const t=A.kopBaca;A.k=t.k.slice();if(t.logo)A.logo=t.logo;A.mode='manual';ulang()}else{if(a==='del'){A.kopImg='';A.kopImgNm='';A.kopBaca=null}else A.logo=a==='def'?'def':'';ulang()}});
  el.querySelectorAll('select[data-fa]').forEach(x=>x.onchange=()=>{A.kf=x.value;A.kfl=['','','','','',''];ulang()});
  el.querySelectorAll('select[data-f]').forEach(x=>x.onchange=()=>{A.kfl[+x.dataset.f]=x.value;ulang()});
  const dz=el.querySelector('.kop-dz');if(dz){dz.onclick=()=>fi.click();dz.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}};
   ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('on')}));['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('on')}));
-  dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)kopTerima(f,ulang)})}
+  dz.addEventListener('drop',e=>{const t=e.dataTransfer;if(!t)return;const f=t.files[0];if(f)kopTerima(f,ulang);else kopTempel(t,ulang)})}
+ el._kopUlang=ulang;
+ el.ondragover=e=>{if(Array.from(e.dataTransfer.types||[]).includes('Files'))e.preventDefault()};
+ el.ondrop=e=>{if(e.target.closest('.kop-dz'))return;const f=e.dataTransfer.files[0];if(f){e.preventDefault();kopTerima(f,ulang)}};
  fl.onchange=()=>{const f=fl.files[0];if(f)siImg(f,400,'image/png',u=>{A.logo=u;ulang()})};
  fi.onchange=()=>{const f=fi.files[0];fi.value='';if(f)kopTerima(f,ulang)};
  dkKopPratinjau()}
 /* Terima file kop sudah jadi: gambar (PNG/JPG/WEBP) atau PDF halaman 1 */
-function kopTerima(f,done){const nm=String(f.name||'kop'),simpan=u=>{A.kopImg=u;A.kopImgNm=nm;A.mode='upload';done()};
+function kopPakai(h,nm,done){dkAdm();kecilkan(h.url,u=>{A.kopImg=u;A.kopImgNm=nm;A.kopBaca=h.teks;A.mode='upload';done();toast(h.skip?'Kop diambil, tetapi ada gambar berformat lama yang tidak bisa dibaca — periksa pratinjau':'Kop berhasil diambil — periksa pratinjau')})}
+function kopTempel(dt,done){const g=Array.from(dt.files||[]).find(f=>/^image\//.test(f.type))||Array.from(dt.items||[]).filter(i=>/^image\//.test(i.type)).map(i=>i.getAsFile())[0];
+ if(g){kopTerima(g,done);return true}
+ const h=dt.getData('text/html'),p=dt.getData('text/plain');if(!h&&!p)return false;
+ try{kopPakai(KopDoc.html(h,p),'kop tempelan',done)}catch(e){toast(e.message||String(e))}return true}
+document.addEventListener('paste',e=>{if(/^(INPUT|TEXTAREA|SELECT)$/.test((e.target||{}).tagName))return;const el=Array.from(document.querySelectorAll('.kop-ed')).find(x=>x.querySelector('.kop-dz')&&x.offsetParent);if(el&&e.clipboardData&&kopTempel(e.clipboardData,el._kopUlang))e.preventDefault()});
+/* file yang meleset dari kotak tidak membuat browser berpindah halaman */
+['dragover','drop'].forEach(n=>document.addEventListener(n,e=>{if(document.querySelector('.kop-dz')&&Array.from((e.dataTransfer||{}).types||[]).includes('Files'))e.preventDefault()}));
+function kopTerima(f,done){const nm=String(f.name||'kop'),simpan=v=>kecilkan(v,u=>{A.kopImg=u;A.kopImgNm=nm;A.kopBaca=null;A.mode='upload';done()});
+ if(/\.(docx?|dotx|docm|xlsx?|xlsm|xltx)$/i.test(nm)){toast('Membaca kop dari '+nm+'…');KopDoc.read(f).then(h=>kopPakai(h,nm,done)).catch(e=>toast('Gagal mengambil kop: '+(e.message||e)));return}
  if(/pdf/i.test(f.type)||/\.pdf$/i.test(nm)){if(!window.pdfjsLib)return toast('Library PDF belum termuat, periksa koneksi internet atau unggah gambar PNG/JPG');
   (async()=>{try{pdfjsLib.GlobalWorkerOptions.workerSrc=SP_W;const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise,pg=await pdf.getPage(1),v0=pg.getViewport({scale:1}),sc=Math.min(3,2200/v0.width),vp=pg.getViewport({scale:sc}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
    await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;simpan(c.toDataURL('image/png'))}catch(e){toast('Gagal membaca PDF kop: '+(e.message||e))}})();return}
- if(!/^image\/(png|jpe?g|webp)$/i.test(f.type))return toast('Format tidak didukung. Gunakan PNG, JPG, WEBP atau PDF');
+ if(!/^image\/(png|jpe?g|webp)$/i.test(f.type))return toast('Format tidak didukung. Gunakan Word, Excel, PDF, PNG, JPG atau WEBP');
  siImg(f,2200,'image/png',simpan)}
 function dkKopTipe(v){dkAdm();if(v==='swasta')A.mode='upload';else if(A.mode==='upload')A.mode='manual';dkKopSave()}
 function dkKopSet(i,v){dkAdm();v=String(v==null?'':v).trim();if(v!==dkKopL(i)&&A.mode==='contoh')A.mode='manual';A.k[i]=v;
@@ -1455,14 +1678,22 @@ const ADM_DEF={ver:1,sk:'tim',mode:'contoh',kopImg:'',kopImgNm:'',kf:'',kfl:['',
   {n:'',id:'',j:'Anggota',u:'Unsur Orang Tua / Wali Peserta Didik (di luar Komite)'}]};
 let A=JSON.parse(JSON.stringify(ADM_DEF)),admIn=false;
 const admClone=o=>JSON.parse(JSON.stringify(o));
-function admLoad(){try{const d=JSON.parse(localStorage.getItem(ADM_LS)||'null');if(d&&typeof d==='object'){
+function admLoad(){setTimeout(()=>{if(A.kopIDB&&!A.kopImg)KOP_DB('readonly').then(v=>{if(v){A.kopImg=v;dkKopPratinjau()}}).catch(()=>{})},0);try{const d=JSON.parse(localStorage.getItem(ADM_LS)||'null');if(d&&typeof d==='object'){
   A=Object.assign(admClone(ADM_DEF),d);
   if(!Array.isArray(A.k))A.k=ADM_DEF.k.slice();while(A.k.length<6)A.k.push('');if(!Array.isArray(A.kfl))A.kfl=['','','','','',''];while(A.kfl.length<6)A.kfl.push('');if(KOP_FONTS.indexOf(A.kf)<0)A.kf='';A.kfl=A.kfl.map(x=>KOP_FONTS.indexOf(x)<0?'':x);
   A.auto=Object.assign({},ADM_DEF.auto,d.auto||{});
   const t=admClone(ADM_DEF.tim);if(Array.isArray(d.tim))d.tim.forEach((r,i)=>{if(t[i]&&r)Object.assign(t[i],r)});A.tim=t;
   if(!ADM_SK[A.sk])A.sk='tim';if(!d.kv2){A.kv2=1;if(A.mode!=='upload')A.mode=A.logo==='def'&&ADM_DEF.k.every((v,i)=>v===A.k[i])?'contoh':'manual'}if(A.mode!=='upload'&&A.mode!=='contoh')A.mode='manual';
   if(!Array.isArray(A.spStd))A.spStd=['','','','','','',''];while(A.spStd.length<7)A.spStd.push('');if(A.spJenis!=='per')A.spJenis='reg'}}catch(e){}}
-const admSave=()=>{try{localStorage.setItem(ADM_LS,JSON.stringify(A))}catch(e){toast('Penyimpanan penuh — gunakan gambar kop/logo yang lebih kecil')}};
+const KOP_DB=(mode,val)=>new Promise((ok,no)=>{const q=indexedDB.open('sp3b_kop',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onerror=()=>no(q.error);q.onsuccess=()=>{const t=q.result.transaction('f',mode),st=t.objectStore('f'),r=val===undefined?st.get('kop'):st.put(val,'kop');t.oncomplete=()=>ok(r.result);t.onerror=()=>no(t.error)}});
+const admTulis=o=>{try{localStorage.setItem(ADM_LS,JSON.stringify(o));return true}catch(e){return false}};
+const admSave=()=>{delete A.kopIDB;if(admTulis(A))return;
+ /* penuh: buang cadangan otomatis yang lama (paling boros), lalu coba lagi */
+ try{const L=fxGet(FX_K.un,[]);while(L.length){L.pop();if(L.length)fxSet(FX_K.un,L);else localStorage.removeItem(FX_K.un);if(admTulis(A))return}}catch(e){}
+ /* masih penuh: gambar kop disimpan di penyimpanan besar (IndexedDB) */
+ const img=A.kopImg;if(img){KOP_DB('readwrite',img).catch(()=>toast('Kop tampil, tetapi tidak bisa disimpan permanen di browser ini'));if(admTulis(Object.assign({},A,{kopImg:'',kopIDB:1})))return}
+ toast('Penyimpanan browser penuh — ekspor proyek lewat Pengaturan, lalu hapus data lama')};
+const kecilkan=(url,cb)=>{const im=new Image();im.onerror=()=>cb(url);im.onload=()=>{let u=url;for(const[W,q]of[[1600,.9],[1300,.85],[1000,.82]]){const k=Math.min(1,W/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);u=c.toDataURL('image/jpeg',q);if(u.length<300000)break}cb(u.length<url.length?u:url)};im.src=url};
 const admLogoSrc=()=>A.logo==='def'?ADM_LOGO:(A.logo||'');
 const admTitle=s=>{s=String(s||'').trim();if(/[a-z]/.test(s))return s;return s.toLowerCase().replace(/\S+/g,w=>/^(sd|smp|sma|smk|tk|tkit|sdit|smpit|paud|sdn|ra|mi|mts|ma|kb)$/.test(w.replace(/\./g,''))?w.toUpperCase():w.charAt(0).toUpperCase()+w.slice(1))};
 function admKop(){
@@ -1570,7 +1801,7 @@ function fxCount(el){try{const ns=[].slice.call(el.querySelectorAll('[data-fx-n]
 /* ===== MENU SP3B — tampilan awal setelah impor (mengikuti template Excel "Alat Bantu Pelaporan Lampiran SP3B") ===== */
 function mnOff(){const s=$('v-sp3b');if(!s)return;s.classList.remove('mnon');const b=$('sp3_t0');if(b)b.classList.remove('on')}
 function mnTab(){const s=$('v-sp3b');if(!s)return;dkLoad();s.classList.remove('rk3on','dkon');s.classList.add('mnon');
- ['sp3_t1','sp3_t2','sp3_d0','sp3_d1','sp3_d2','sp3_d3'].forEach(i=>{const b=$(i);if(b)b.classList.remove('on')});
+ ['sp3_t1','sp3_t2','sp3_d0','sp3_d1','sp3_d2','sp3_d3','sp3_d4'].forEach(i=>{const b=$(i);if(b)b.classList.remove('on')});
  const t0=$('sp3_t0');if(t0)t0.classList.add('on');if(typeof spPClose==='function')spPClose();mnRender()}
 function mnSet(k,v){dkLoad();v=dkT(v);if(v==='')delete dk.f[k];else dk.f[k]=v;dkSave();
  try{if(k==='npsn'){spMeta=spMeta||{};spMeta.npsn=v.replace(/\D/g,'');spSave()}
@@ -2336,7 +2567,9 @@ function psDoc(html,page,judul){
  let f=document.getElementById('ps_frame');if(f)f.remove();f=document.createElement('iframe');f.id='ps_frame';f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;left:-10000px;top:0;width:330mm;height:215mm;border:0';
  const t=document.title;document.title=judul;
  f.onload=()=>{const w=f.contentWindow;w.onafterprint=()=>{document.title=t;setTimeout(()=>f.remove(),500)};setTimeout(()=>{w.focus();w.print()},200)};
- f.srcdoc='<!doctype html><html><head><meta charset="utf-8"><title>'+judul+'</title><style>'+page+' html,body{margin:0;padding:0;background:#fff;color:#000}*{box-sizing:border-box}thead{display:table-header-group}tr{break-inside:avoid}</style></head><body><div id="ps_pr">'+html+'</div></body></html>';
+ /* margin halaman 0 = browser tidak punya tempat mencetak tanggal/judul/alamat; jarak tepi dipindah ke isi */
+ const mm=!/@bottom|@top/.test(page)&&/margin:([^;}]+)/.exec(page);if(mm)page=page.replace(mm[0],'margin:0')+' #ps_pr{padding:'+mm[1]+';-webkit-box-decoration-break:clone;box-decoration-break:clone}';
+ f.srcdoc='<!doctype html><html><head><meta charset="utf-8"><title>'+judul+'</title><style>html,body{margin:0;padding:0}'+page+' html,body{background:#fff;color:#000}*{box-sizing:border-box}thead{display:table-header-group}tr{break-inside:avoid}</style></head><body><div id="ps_pr">'+html+'</div></body></html>';
  document.body.appendChild(f);toast('Tujuan: "Simpan sebagai PDF", ukuran kertas F4, skala Default')}
 function baPr(){const D=baList(),X=psInfo();if(!D.length)return toast('Belum ada barang keluar di bulan ini');
  const who=(n,nip,j,p)=>'<table class="o"><tr><td width="90">Nama</td><td>: <b>'+esc(n||'')+'</b></td></tr><tr><td>NIP</td><td>: '+esc(nip||'')+'</td></tr><tr><td>Jabatan</td><td>: '+esc(j)+'</td></tr></table><p>Selanjutnya disebut '+p+'</p>';
@@ -2528,9 +2761,10 @@ function render(){
     else h+=`<div class="card noprint"><div class="g"><label>Dokumen<select id="cd">${[['-1','Semua'],['0','SP3B'],['1','SPTJM'],['2','Laporan Realisasi'],['3','Buku Kas']].map(([v,l])=>`<option value="${v}" ${CT.doc===v?'selected':''}>${l}</option>`).join('')}</select></label>
     <label>Triwulan<select id="cq"><option value="0">Semua</option>${[1,2,3,4].map(n=>`<option value="${n}" ${CT.q==n?'selected':''}>${n}</option>`).join('')}</select></label><label><input type="checkbox" id="c2" ${CT.dua?'checked':''} style="width:auto"> Cetak 2 rangkap</label></div><p><button class="p" id="prt">Cetak / Simpan PDF</button> Kertas F4</p>${R.cek.length?'<div class="ban">'+R.cek.map(esc).join('<br>')+'</div>':''}</div><div class="kertas" style="overflow:auto">${SP3B.docs(+CT.q,+CT.doc,CT.dua)}</div>`}
   if(hal==='atur'){h+=`<div class="card"><h2>Pemetaan kode rekening → jenis belanja</h2><p>5.1.02 → Barang dan Jasa · 5.2.02 → Modal KIB-B · 5.2.05 → Modal KIB-E. Pilih kode per bulan di Persiapan SP3B, tab Rekap Belanja.</p></div>
+    <div class="card"><h2>🏫 Kop Surat Sekolah</h2><div class="kop-ed" id="kop_a"></div></div>
     <div class="card"><h2>Cadangan</h2><p><button id="ex">Ekspor proyek (.json)</button> <label class="btn" style="display:inline-block">Impor proyek<input type="file" id="im" accept=".json" style="display:none"></label> <button id="rs" class="err">Reset semua data</button></p><p>${esc(S.sek.versi)}</p></div>`}
   if(hal==='bantuan')h+=`<div class="card"><h2>📕 Panduan Penggunaan</h2><ol><li><b>Persiapan SP3B</b>: klik Import File PDF (BKU tahunan, PDF teks), cek tab MENU dan Rekap Belanja.</li><li><b>Tab MENU</b>: lengkapi biodata sekolah, pejabat, SILPA, pagu, data surat &amp; kop surat. Kolom kosong = otomatis dari BKU.</li><li><b>Rekap Belanja (Triwulan)</b>: pilih bulan lalu centang kode rekening 5.1.02 / 5.2.02 / 5.2.05.</li><li><b>SP3B, SPTJM, Realisasi, Buku_Kas</b>: cetak di kertas F4, atau pakai tombol Cetak Lampiran TW 1–4 di tab MENU (2 rangkap).</li></ol></div>`;
-  if(hal==='sp3b'){if(!$('#v-sp3b'))SP3B.mount($('#app'))}else{$('#app').innerHTML=h;if(hal==='cetak')SP3B.siapCetak();if(hal==='data')SP3B.kop(document.getElementById('kop_d'))}bind()}
+  if(hal==='sp3b'){if(!$('#v-sp3b'))SP3B.mount($('#app'))}else{$('#app').innerHTML=h;if(hal==='cetak')SP3B.siapCetak();if(hal==='data')SP3B.kop(document.getElementById('kop_d'));if(hal==='atur')SP3B.kop(document.getElementById('kop_a'))}bind();if(window.tataMenu)tataMenu()}
 /* ============ Aksi ============ */
 const unduh=(n,t,m='application/json')=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click()};
 function bind(){
@@ -2848,4 +3082,65 @@ var seen=false;try{seen=sessionStorage.getItem('sp3b_lp')==='1'}catch(e){}
 if(seen){C.hidden=true}else{show()}
 })();</script>
 
+<style id="tata-menu">
+#v-sp3b .sp3-tabs.tm{display:grid;grid-template-columns:1fr;gap:6px}
+.tm-g{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:center;background:#f7faff;border:1px solid var(--bd);border-radius:12px;padding:6px 8px}
+.tm-g>b{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu)}
+.tm-g>div{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+#v-sp3b .sp3-tabs.tm button{margin:0!important;min-height:40px;width:100%;padding:8px 10px;line-height:1.2}
+#v-sp3b .sp3-tabs.tm .hide{display:none!important}
+#v-sp3b .sp3-tabs.tm #sp3_d0::before{display:none}
+@media(max-width:600px){.tm-g{grid-template-columns:1fr;gap:4px}}
+.tm-nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;background:#fff;border:1px solid var(--bd);border-top:0}
+.tm-nav button{border:1px solid var(--bd);background:var(--soft);border-radius:20px;padding:6px 14px;font:600 12.5px "Segoe UI",Arial;color:#10264a;cursor:pointer}
+#sp_mn .mn.tm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;padding:16px}
+.tm-box{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:10px;min-width:0;scroll-margin-top:12px}
+.tm-box.full{grid-column:1/-1}
+#sp_mn .mn.tm .tm-box h4{margin:0 0 10px}
+.mn-kopc,.mn-cet{scroll-margin-top:12px}
+@media(max-width:1000px){#sp_mn .mn.tm{grid-template-columns:1fr}}
+@media(max-width:600px){.tm-box{overflow-x:auto}}
+@media print{.tm-nav{display:none!important}}
+</style>
+<script id="tata-menu-js">
+(function(){
+const GRUP=[['Input & Olah Data',['sp3_t0','sp3_t1','sp3_t2']],['Dokumen Cetak SP3B',['sp3_d0','sp3_d1','sp3_d2','sp3_d3','sp3_d4','pw_open','pw_lock','pw_chg']],['Barang',['sp3_ps']]];
+function tab(){const bar=document.getElementById('sp3_tabs');if(!bar||bar.classList.contains('tm'))return;
+ GRUP.forEach(([j,ids])=>{const g=document.createElement('div');g.className='tm-g';g.innerHTML='<b>'+j+'</b><div></div>';ids.forEach(i=>{const b=document.getElementById(i);if(b)g.lastChild.appendChild(b)});bar.appendChild(g)});bar.classList.add('tm')}
+function menu(){const el=document.getElementById('sp_mn'),mn=el&&el.querySelector('.mn');if(!mn||mn.classList.contains('tm'))return;
+ const box={};mn.querySelectorAll('h4').forEach(h=>{const n=parseInt(h.textContent,10),d=document.createElement('section');d.className='tm-box';let x=h;const isi=[h];while((x=x.nextElementSibling)&&x.tagName!=='H4')isi.push(x);isi.forEach(e=>d.appendChild(e));box[n]=d});
+ /* pasangan yang tingginya seimbang: Biodata|SiLPA, Surat|Salur, lalu rekap selebar halaman */
+ const urut=[1,3,2,4,5,6];if(!urut.every(n=>box[n]))return;
+ mn.textContent='';urut.forEach((n,i)=>{const d=box[n],h=d.querySelector('h4');h.textContent=h.textContent.replace(/^\d+/,i+1);d.id='tm_'+(i+1);if(i>3)d.classList.add('full');mn.appendChild(d)});mn.classList.add('tm');
+ const nav=document.createElement('div');nav.className='tm-nav';
+ const ke=[['1 Biodata','#tm_1'],['2 SiLPA & Pagu','#tm_2'],['3 Data Surat','#tm_3'],['4 Dana Salur','#tm_4'],['5 Rekap Reguler','#tm_5'],['6 Rekap Kinerja','#tm_6'],['7 Kop Surat','.mn-kopc'],['8 Cetak','.mn-cet']];
+ ke.forEach(([l,q])=>{const b=document.createElement('button');b.type='button';b.textContent=l;b.onclick=()=>{const t=el.querySelector(q);if(t)t.scrollIntoView({behavior:'smooth',block:'start'})};nav.appendChild(b)});
+ mn.before(nav)}
+window.tataMenu=()=>{tab();menu()};
+new MutationObserver(tataMenu).observe(document.getElementById('app'),{childList:true,subtree:true});
+tataMenu();
+})();
+</script>
+<style id="cetak-bersih">
+@media print{
+ html body .ft2,html body .hd,html body .tk,html body .sb,html body .sbn,html body>*:not(.body):not(#ps_pr):not(#sp3b_globals){display:none!important}
+ html,html body,html body .body,html body main,html body #app{margin:0!important;padding:0!important;min-height:0!important;height:auto!important;background:#fff!important}
+ html body .body{display:block!important}
+ html.cb body:not(.ps-printing) main{padding:var(--pm)!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+ html.cb body:not(.ps-printing) main:has(#v-sp3b.dkon:not(.hide)){padding:0!important}
+ html.cb #v-sp3b.dkon .dk-pg{width:100%!important;box-sizing:border-box;margin:0!important;padding:var(--pm)!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+ html.cb body.ps-printing #ps_pr{padding:var(--pm)!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+}
+</style>
+<script id="cetak-bersih-js">
+(function(){let lama=null;
+addEventListener('beforeprint',()=>{const st=document.getElementById('pg');if(!st||lama!==null)return;const m=/margin:([^;}]+)/.exec(st.textContent),z=/size:[^;}]+/.exec(st.textContent);
+ lama=st.textContent;
+ /* tab dokumen selalu F4 tegak, juga bila dicetak lewat Ctrl+P */
+ const dok=document.querySelector('#v-sp3b.dkon:not(.hide)')&&!document.body.classList.contains('ps-printing');
+ document.documentElement.style.setProperty('--pm',m&&m[1]!=='0'?m[1]:'12mm 15mm');document.documentElement.classList.add('cb');st.textContent='@page{'+(dok?'size:215mm 330mm;':z?z[0]+';':'')+'margin:0}';if(dok){document.documentElement.style.setProperty('--pm','12mm 15mm');dkFitAman()}});
+function dkFitAman(){try{SP3B.fit()}catch(e){}}
+addEventListener('afterprint',()=>{const st=document.getElementById('pg');if(st&&lama!==null&&/margin:0}$/.test(st.textContent))st.textContent=lama;lama=null;document.documentElement.classList.remove('cb')});
+})();
+</script>
 </body></html>
