@@ -1755,6 +1755,10 @@ try{Object.defineProperty(window,'dkVerSet',{configurable:true,get(){return dkVe
 try{Object.defineProperty(window,'mnCetak',{configurable:true,get(){return mnCetak}})}catch(e){}
 try{Object.defineProperty(window,'mnReset',{configurable:true,get(){return mnReset}})}catch(e){}
 try{Object.defineProperty(window,'mnRender',{configurable:true,get(){return mnRender}})}catch(e){}
+try{Object.defineProperty(window,'mnDirty',{configurable:true,get(){return mnDirty}})}catch(e){}
+try{Object.defineProperty(window,'mnSimpan',{configurable:true,get(){return mnSimpan}})}catch(e){}
+try{Object.defineProperty(window,'mnSet',{configurable:true,get(){return mnSet}})}catch(e){}
+try{Object.defineProperty(window,'mnApply',{configurable:true,get(){return mnApply}})}catch(e){}
 
 try{Object.defineProperty(window,'rk3Pdf',{configurable:true,get(){return rk3Pdf}})}catch(e){}
 try{Object.defineProperty(window,'rk3Reset',{configurable:true,get(){return rk3Reset}})}catch(e){}
@@ -1819,10 +1823,10 @@ function mnApply(k,v){v=dkT(v);if(v==='')delete dk.f[k];else dk.f[k]=v;dkSave();
 }
 function mnSet(k,v){dkLoad();mnApply(k,v);tunda(mnRender)}
 /* Tombol Simpan (Biodata & Pejabat, SiLPA & Pagu): isian ditahan sebagai draf sampai tombol Simpan ditekan */
-function mnDirty(el){const box=el.closest('[data-mnbox]');if(!box)return;el.classList.toggle('mn-dirty',dkT(el.value)!==dkT(el.dataset.o||''));
+function mnDirty(el){const box=el.closest('[data-mnbox],.tm-box');if(!box)return;el.classList.toggle('mn-dirty',dkT(el.value)!==dkT(el.dataset.o||''));
  const n=box.querySelectorAll('.mn-dirty').length,b=box.querySelector('.mn-sv button'),h=box.querySelector('.mn-sh');
  if(b){b.classList.toggle('mn-bg',n>0);b.textContent=n?'💾 Simpan perubahan ('+n+')':'💾 Simpan'}if(h)h.textContent=n?'Ada perubahan yang belum disimpan.':'Ubah isian lalu tekan Simpan. Kosongkan isian = kembali otomatis.'}
-function mnSimpan(id){const box=$(id);if(!box)return;dkLoad();let n=0,ver=null;
+function mnSimpan(id){const box=typeof id==='string'?$(id):(id&&id.closest?id.closest('[data-mnbox],.tm-box'):null);if(!box)return toast('Tombol Simpan: kotak isian tidak ditemukan');dkLoad();let n=0,ver=null;
  box.querySelectorAll('[data-mn]').forEach(e=>{const k=e.dataset.mn;if(dkT(e.value)===dkT(e.dataset.o||''))return;n++;if(k==='__ver')ver=e.value;else mnApply(k,e.value)});
  if(!n)return toast('Tidak ada perubahan untuk disimpan');
  try{spMeta=spMeta||{};dk.id=(spMeta.npsn||'')+'|'+(spMeta.thn||'')}catch(e){}dkSave();
@@ -1842,7 +1846,7 @@ function mnRender(){const el=$('sp_mn');if(!el)return;dkLoad();rk3Load();
  const inp=(k,ph,v)=>'<input value="'+esc(v!=null?v:(f[k]||''))+'" placeholder="'+esc(ph||'')+'" onchange="mnSet(\''+k+'\',this.value)">';
  const inpD=(k,ph,v)=>{const x=esc(v!=null?v:(f[k]||''));return'<input data-mn="'+k+'" data-o="'+x+'" value="'+x+'" placeholder="'+esc(ph||'')+'" oninput="mnDirty(this)">'};
  const numD=(k,auto)=>{const x=V(k);return'<input data-mn="'+k+'" data-o="'+x+'" inputmode="numeric" class="r" value="'+x+'" placeholder="'+(auto!=null?dkFmt(dkR(auto),0):'0')+'" oninput="mnDirty(this)">'};
- const svBar='<div class="mn-sv"><button class="btn" onclick="mnSimpan(this.closest(\'[data-mnbox]\').id)">💾 Simpan</button><span class="mn-sh">Ubah isian lalu tekan Simpan. Kosongkan isian = kembali otomatis.</span></div>';
+ const svBar='<div class="mn-sv"><button class="btn" onclick="mnSimpan(this)">💾 Simpan</button><span class="mn-sh">Ubah isian lalu tekan Simpan. Kosongkan isian = kembali otomatis.</span></div>';
  const num=(k,auto)=>'<input inputmode="numeric" class="r" value="'+V(k)+'" placeholder="'+(auto!=null?dkFmt(dkR(auto),0):'0')+'" onchange="mnSet(\''+k+'\',this.value)">';
  const bio='<table class="mn-t bio"><tr><td>NPSN</td><td>'+inpD('npsn','isi NPSN',(spMeta||{}).npsn||'')+'</td></tr><tr><td>NAMA SEKOLAH</td><td>'+inpD('sek','nama sekolah',nm)+'</td></tr><tr><td>KECAMATAN</td><td>'+inpD('kec','kecamatan',dkT(f.kec)||dkT(X.kec))+'</td></tr>'+
   '<tr><td>JENJANG</td><td><select data-mn="jenjang" data-o="'+X.jj+'" onchange="mnDirty(this)">'+Object.keys(DK_JENJ).map(k=>'<option value="'+k+'" '+(X.jj===k?'selected':'')+'>'+DK_JENJ[k].lab+' ('+DK_JENJ[k].jn+')</option>').join('')+'</select></td></tr><tr><td>STATUS SEKOLAH</td><td><select data-mn="status" data-o="'+st+'" onchange="mnDirty(this)"><option '+(st==='Negeri'?'selected':'')+'>Negeri</option><option '+(st==='Swasta'?'selected':'')+'>Swasta</option></select></td></tr></table>'+
@@ -3133,7 +3137,7 @@ function menu(){const el=document.getElementById('sp_mn'),mn=el&&el.querySelecto
  const box={};mn.querySelectorAll('h4').forEach(h=>{const n=parseInt(h.textContent,10),d=document.createElement('section');d.className='tm-box';let x=h;const isi=[h];while((x=x.nextElementSibling)&&x.tagName!=='H4')isi.push(x);isi.forEach(e=>d.appendChild(e));box[n]=d});
  /* pasangan yang tingginya seimbang: Biodata|SiLPA, Surat|Salur, lalu rekap selebar halaman */
  const urut=[1,3,2,4,5,6];if(!urut.every(n=>box[n]))return;
- mn.textContent='';urut.forEach((n,i)=>{const d=box[n],h=d.querySelector('h4');h.textContent=h.textContent.replace(/^\d+\s*·\s*/,'');d.id='tm_'+(i+1);if(i>3)d.classList.add('full');mn.appendChild(d)});mn.classList.add('tm');
+ mn.textContent='';urut.forEach((n,i)=>{const d=box[n],h=d.querySelector('h4');h.textContent=h.textContent.replace(/^\d+\s*·\s*/,'');d.id='tm_'+(i+1);if(d.querySelector('[data-mn]'))d.setAttribute('data-mnbox','1');if(i>3)d.classList.add('full');mn.appendChild(d)});mn.classList.add('tm');
  const nav=document.createElement('div');nav.className='tm-nav';
  const ke=[['1 Biodata','#tm_1'],['2 SiLPA & Pagu','#tm_2'],['3 Data Surat','#tm_3'],['4 Dana Salur','#tm_4'],['5 Rekap Reguler','#tm_5'],['6 Rekap Kinerja','#tm_6'],['7 Kop Surat','.mn-kopc'],['8 Cetak','.mn-cet']];
  ke.forEach(([l,q])=>{const b=document.createElement('button');b.type='button';b.textContent=l;b.onclick=()=>{const t=el.querySelector(q);if(t)t.scrollIntoView({behavior:'smooth',block:'start'})};nav.appendChild(b)});
