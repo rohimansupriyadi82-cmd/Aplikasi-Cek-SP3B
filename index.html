@@ -1433,7 +1433,16 @@ const DK_PG={},DK_SL={},DK_JJ={};
 const dkNpsn=()=>{try{return String(dkT(dk.f.npsn)||(spMeta||{}).npsn||(((window.SP3B_DATA()||{}).sek)||{}).npsn||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase()}catch(e){return ''}};
 /* SD/SMP (BOS): Saldo Awal TW1 = SiLPA makro (MENU!D14 = KODE SEKOLAH kolom F) APA PUN isi BKU. Penyesuaian = SiLPA makro - saldo tahun lalu di BKU (bisa + atau -). TK/PAUD tetap memakai saldo BKU. SiLPA manual tetap diutamakan. */
 const dkSlAuto=sd=>{if(!dkJnBOS())return 0;const m=dkNum(dk.f.silpaMk);if(m!=null)return dkR(m-sd);const e=DK_SL[dkNpsn()];return e&&e[0]!=null?dkR(e[0]-sd):0};
-const dkUrutNp=()=>{const e=DK_SL[dkNpsn()];return e&&e[1]!=null?String(e[1]):''};
+/* ===== KODE SEKOLAH (Nomor Urut Surat) otomatis dari NPSN, diambil dari Google Sheet via Apps Script ===== */
+const KS_URL='https://script.google.com/macros/s/AKfycbwaNLQtsC8Z9NH0QhdKbhUKLNl-UWrceBZD6vjAK6UATV2RqJS0yOOFhFcJGmcrfTjo/exec',KS_MAP={};
+let KS_C={};try{KS_C=JSON.parse(localStorage.getItem('ks_cache')||'{}')||{}}catch(e){}
+const ksN=n=>String(n||'').replace(/\D/g,'');
+async function ksLoad(n){n=ksN(n);if(n.length!==8)return;
+ if(KS_URL){try{const r=await fetch(KS_URL+(KS_URL.indexOf('?')>-1?'&':'?')+'npsn='+n,{cache:'no-store'}),j=await r.json();
+  if(j&&j.ok&&j.kode!=null&&String(j.kode)!==''){KS_C[n]=String(j.kode);try{localStorage.setItem('ks_cache',JSON.stringify(KS_C))}catch(e){}toast('Kode sekolah NPSN '+n+' terbaca: '+j.kode)}
+  else toast('NPSN '+n+' belum ada di daftar kode sekolah — isi Nomor Urut Surat manual')}catch(e){toast('Kode sekolah tidak dapat diambil (offline?) — memakai data tersimpan bila ada')}}
+ try{dkRender()}catch(e){}try{mnRender()}catch(e){}}
+const dkUrutNp=()=>{const n=ksN(dkNpsn()),e=DK_SL[dkNpsn()];return KS_C[n]||(KS_MAP[n]!=null?String(KS_MAP[n]):'')||(e&&e[1]!=null?String(e[1]):'')};
 /* Jenjang per NPSN (KODE SEKOLAH kolom JENJANG; selain yang tercantum = SD) */
 
 const dkJjNp=()=>{let n="";try{n=String(dkT(dk.f.npsn)||(spMeta||{}).npsn||(((window.SP3B_DATA()||{}).sek)||{}).npsn||"").replace(/[^0-9A-Za-z]/g,"").toUpperCase()}catch(e){}return DK_JJ[n]||(DK_PG[n]?"SD":"")};
@@ -1842,7 +1851,7 @@ function mnTab(){const s=$('v-sp3b');if(!s)return;dkLoad();try{mnFlush()}catch(e
  ['sp3_t1','sp3_t2','sp3_d0','sp3_d1','sp3_d2','sp3_d3','sp3_d4'].forEach(i=>{const b=$(i);if(b)b.classList.remove('on')});
  const t0=$('sp3_t0');if(t0)t0.classList.add('on');if(typeof spPClose==='function')spPClose();mnRender()}
 function mnApply(k,v){v=dkT(v);if(v==='')delete dk.f[k];else dk.f[k]=v;dkSave();
- try{if(k==='npsn'){spMeta=spMeta||{};spMeta.npsn=v.replace(/\D/g,'');spSave()}
+ try{if(k==='npsn'){spMeta=spMeta||{};spMeta.npsn=v.replace(/\D/g,'');spSave();ksLoad(spMeta.npsn)}
   else if(k==='sek'&&v)dkKopSet(2,v);
   else if(k==='kec'&&v)dkKopSet(3,/^kecamatan/i.test(v)?v.toUpperCase():'KECAMATAN '+v.toUpperCase());
   else if(k==='status')dkKopTipe(v==='Swasta'?'swasta':'negeri')}catch(e){}
@@ -2427,7 +2436,7 @@ function psAuto(){const C=psCands();let n=0;
 function psInfo(){const M=spMeta||{},R=ps.rk.meta||{};const npsn=M.npsn||R.npsn||ps.meta&&ps.meta.npsn||'',nama=M.nama||R.nama||'';
  const tw=+ps.cfg.tw,thn=ps.cfg.thn||R.thn||'';return{npsn,nama,thn,kep:M.kep||'',kepNip:M.kepNip||'',bend:M.bend||'',bendNip:M.bendNip||'',kec:M.kec||'',
   periode:'Periode: '+(tw?'Januari s.d. '+PSC.BLN[tw*3-1]:'Januari s.d. Desember')+' '+(ps.cfg.thn||psYears().join(' & ')||thn||'')}}
-function psSyncNpsn(){try{const M=spMeta||{};try{delete dk.f.npsn}catch(e){}
+function psSyncNpsn(){try{const M=spMeta||{};try{ksLoad(M.npsn)}catch(e){}try{delete dk.f.npsn}catch(e){}
  if(typeof window.SP3B_NPSN==='function'&&(M.npsn||M.nama))window.SP3B_NPSN(M.npsn||'',M.nama||'')}catch(e){}}
 async function psPages(f){pdfjsLib.GlobalWorkerOptions.workerSrc=SP_W;const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise,P=[];
  for(let p=1;p<=pdf.numPages;p++){const tc=await(await pdf.getPage(p)).getTextContent();P.push(tc.items.filter(i=>Math.abs(i.transform[1])<.01&&Math.abs(i.transform[2])<.01).map(i=>({s:String(i.str).trim(),x:i.transform[4],y:i.transform[5],w:i.width})).filter(i=>i.s))}return P}
