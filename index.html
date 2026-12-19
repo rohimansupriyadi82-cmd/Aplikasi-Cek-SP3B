@@ -1305,7 +1305,7 @@ function rk3Calc(){const yr=rk3Yr(),A=[0,1,2,3].map(()=>[0,0,0]),AK=[0,1,2,3].ma
   const t=rk3Tw(ym)-1,dn=spDn(r);(dn==='K'?AK:A)[t][j]+=r.pl;act[t]=1;if(r.iso>last[t])last[t]=r.iso;const k=ym+'|'+r.kr+'|'+dn,g=G[k]=G[k]||{ym:ym,t:t+1,kr:r.kr,j:j,dn:dn,n:0,pl:0};g.n++;g.pl+=r.pl});
  A.forEach(a=>a.forEach((v,i)=>a[i]=rk3R(v)));AK.forEach(a=>a.forEach((v,i)=>a[i]=rk3R(v)));const det=Object.values(G).map(g=>(g.pl=rk3R(g.pl),g)).sort((a,b)=>a.ym<b.ym?-1:a.ym>b.ym?1:a.kr.localeCompare(b.kr)||String(a.dn).localeCompare(String(b.dn)));
  return{yr:yr,A:A,AK:AK,act:act,last:last,det:det,tot:A.map(a=>rk3R(a[0]+a[1]+a[2])),totK:AK.map(a=>rk3R(a[0]+a[1]+a[2]))}}
-const rk3TmOf=(C,t)=>{const ov=rk3.tm[C.yr+'-'+(t+1)]||'';return{ov:ov,d:ov||(C.act[t]?C.last[t]:'')}};
+const rk3TmOf=(C,t)=>{const ov=rk3.tm[C.yr+'-'+(t+1)]||'';let ti='';try{const x=dkTiti(t+1);if(x&&String(x).slice(0,4)===String(C.yr))ti=x}catch(e){}return{ov:ov,d:ov||ti||(C.act[t]?C.last[t]:'')}};
 function rk3Tab(n){const s=$('v-sp3b');try{dkOff();mnOff()}catch(e){}s.classList.toggle('rk3on',!!n);$('sp3_t1').classList.toggle('on',!n);$('sp3_t2').classList.toggle('on',!!n);if(typeof spPClose==='function')spPClose();if(n)rk3Render();else spRender()}
 function rk3Render(){const el=$('sp_rk');if(!el)return;rk3Load();
  if(!spRows.length){el.innerHTML='<div class="bk-card sp-card"><div class="sp-em"><div style="font-size:56px">🧾</div><b style="font-size:16px">Belum ada data BKU</b><br>Buka tab <b>Rincian Transaksi</b> → <b>Import File PDF</b> (Buku Kas Umum Tahunan), lalu kembali ke tab ini.</div></div>';return}
@@ -2787,12 +2787,16 @@ const tglP=iso=>{if(!iso)return '...';const [y,m,d]=iso.split('-');return +d+' '
 const PER=['JANUARI s/d MARET','APRIL s/d JUNI','JULI s/d SEPTEMBER','OKTOBER s/d DESEMBER'];
 /* ============ State + penyimpanan (localStorage opsional) ============ */
 const KEY='sp3b-bosp-2026';
+/* ===== TANGGAL TITI MANGSA SP3B DARI DINAS — EDIT DI SINI (format TAHUN-BULAN-TANGGAL), berlaku untuk semua pengguna link ini =====
+   Urutan: Triwulan 1, 2, 3, 4. Pengguna yang mengubah tanggal secara manual di menu Data tetap memakai tanggalnya sendiri. */
+const TITI_DINAS=['2026-11-11','2026-11-12','2026-12-14','2026-12-15'];
 const DEF=()=>({sek:{npsn:'',nama:'',jenjang:'SD',status:'Negeri',yayasan:'',desa:'',kec:'',kab:'Bekasi',prov:'Jawa Barat',skpd:'DINAS PENDIDIKAN',ta:2026,kode:'',alamat:'',email:'',logo:'',versi:'V.2026.04'},
  pej:{ks:'',nipKs:'',bd:'',nipBd:'',tempat:''},pagu:{reg:{bj:0,b:0,e:0},kin:{bj:0,b:0,e:0}},
- titi:['2026-11-11','2026-11-12','2026-12-14','2026-12-15'],silpa:{mode:'C',manual:0},
+ titi:TITI_DINAS.slice(),titiMan:[],silpa:{mode:'C',manual:0},
  map:{'5.1.02':'BELANJA_BJ','5.2.02':'BELANJA_KIB_B','5.2.05':'BELANJA_KIB_E'},tx:[],docs:[]});
 let S=DEF(),memOnly=false;
 try{const j=localStorage.getItem(KEY);if(j)S=Object.assign(DEF(),JSON.parse(j))}catch(e){memOnly=true}
+try{S.titiMan=S.titiMan||[];S.titi=(S.titi||[]).slice();for(let i=0;i<4;i++)if(!S.titiMan[i])S.titi[i]=TITI_DINAS[i]}catch(e){}
 const simpan=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){memOnly=true}};
 window.SP3B_DATA=()=>Object.assign({},S,{titiDef:DEF().titi});
 window.SP3B_NPSN=(n,nm)=>{try{if(n)S.sek.npsn=String(n).replace(/\D/g,'').slice(0,8);if(nm&&!S.sek.nama)S.sek.nama=nm;simpan()}catch(e){}};
@@ -2846,7 +2850,7 @@ const unduh=(n,t,m='application/json')=>{const a=document.createElement('a');a.h
 function bind(){
   document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.nav==='keluar'){if(confirm('Keluar dari aplikasi? Data tetap tersimpan di browser ini.')){hal='beranda';render();if(window.LP)LP.show()}return}if(b.dataset.nav==='persediaan'){if(!$('#v-sp3b')){hal='sp3b';render()}SP3B.persediaan();return}hal=b.dataset.nav;render()});
   const on=(id,fn,ev='click')=>{const e=$('#'+id);if(e)e['on'+ev]=fn};
-  document.querySelectorAll('[data-p]').forEach(e=>e.onchange=()=>{let v=e.type==='number'?+e.value:e.value;if(e.dataset.p==='sek.nama'){v=v.toUpperCase()}put(S,e.dataset.p,v);if(e.type!=='number')e.value=v;simpan();if(e.dataset.p==='sek.status')render()});
+  document.querySelectorAll('[data-p]').forEach(e=>e.onchange=()=>{let v=e.type==='number'?+e.value:e.value;if(e.dataset.p==='sek.nama'){v=v.toUpperCase()}put(S,e.dataset.p,v);if(/^titi\.\d$/.test(e.dataset.p)){S.titiMan=S.titiMan||[];S.titiMan[+e.dataset.p.slice(5)]=!!v;if(!v)S.titi[+e.dataset.p.slice(5)]=TITI_DINAS[+e.dataset.p.slice(5)]}if(e.type!=='number')e.value=v;simpan();if(e.dataset.p==='sek.status')render()});
   on('cd',e=>{CT.doc=e.target.value;render()},'change');on('cq',e=>{CT.q=e.target.value;render()},'change');on('c2',e=>{CT.dua=e.target.checked;render()},'change');
   on('prt',()=>{const c=SP3B.ringkas().cek;if(!c.length||confirm('Masih ada yang perlu diperiksa. Tetap cetak?'))SP3B.cetak()});
   on('ex',()=>unduh('proyek-sp3b-bosp.json',JSON.stringify(Object.assign({},S,{modul:SP3B.cadangan()}))));
